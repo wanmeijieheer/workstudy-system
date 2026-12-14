@@ -74,9 +74,9 @@ def init_seed(db):
     for did, name, loc, leader in DEPTS:
         db.add(Department(dept_id=did, dept_name=name, office_location=loc, leader_emp_no=leader))
 
-    # 学生 40 人
+    # 学生 80 人
     students = []
-    for i in range(1, 41):
+    for i in range(1, 81):
         sid = f"S{i:03d}"
         name = FIRST[i % 20] + LAST[(i * 3) % 20]
         phone = f"138{i:08d}"[-11:]
@@ -94,9 +94,9 @@ def init_seed(db):
                                time_coefficient=coef, effective_date="2026-01-01",
                                expire_date="2026-12-31"))
 
-    # 录用 26 人，按岗位轮排
+    # 录用 44 人，按岗位轮排
     recruits = []
-    for i in range(26):
+    for i in range(44):
         sid, sname = students[i]
         pid = POSTS[i % len(POSTS)][0]
         onboard = "2026-09-01" if i % 2 == 0 else "2026-09-15"
@@ -110,16 +110,16 @@ def init_seed(db):
                            audit_status="已录用"))
 
     # 额外两名在岗学生暂未排班次，用于演示 BR8 零工时提醒
-    db.add(Recruitment(recruit_id="R027", student_id="S027", post_id="P02",
+    db.add(Recruitment(recruit_id="R045", student_id="S045", post_id="P02",
                        recruit_time=datetime(2026, 9, 20, 10, 0), onboard_date="2026-09-20", status="在岗"))
-    db.add(Recruitment(recruit_id="R028", student_id="S028", post_id="P08",
+    db.add(Recruitment(recruit_id="R046", student_id="S046", post_id="P08",
                        recruit_time=datetime(2026, 9, 20, 10, 0), onboard_date="2026-09-20", status="在岗"))
 
     # 额外申请：待审核 / 通过 / 驳回
     extra_status = ["待审核"] * 10 + ["通过"] * 8 + ["驳回"] * 6
     rng.shuffle(extra_status)
     used = set(recruits)
-    app_no = 27
+    app_no = len(recruits) + 1
     for st in extra_status:
         sid, _ = rng.choice(students)
         pid = rng.choice(POSTS)[0]
@@ -139,7 +139,7 @@ def init_seed(db):
     att_records = []
     conflict = {}
     for sid, pid in recruits:
-        for _ in range(rng.randint(3, 4)):
+        for _ in range(rng.randint(4, 6)):
             date = rng.choice(DATES)
             slot = rng.choice(SLOTS)
             key = (sid, date)
@@ -151,7 +151,7 @@ def init_seed(db):
             shift_id = f"SH{shift_no:03d}"
             db.add(Schedule(schedule_id=f"SC{shift_no:03d}", post_id=pid, student_id=sid,
                             week="2026-W50", publisher="admin1", status="已发布"))
-            db.add(Shift(shift_id=shift_id, post_id=pid, student_id=sid, date=date,
+            db.add(Shift(shift_id=shift_id, schedule_id=f"SC{shift_no:03d}", post_id=pid, student_id=sid, date=date,
                          start_time=slot[0], end_time=slot[1], shift_type=slot[3], status="已发布"))
             abnormal = rng.choices(["正常", "缺卡", "迟到"], [0.78, 0.11, 0.11])[0]
             att_id = f"A{att_no:03d}"
@@ -185,7 +185,7 @@ def init_seed(db):
     cats = ["请假", "调班", "代班"]
     for shift_id, sid, pid, date, stype in shift_records[:12]:
         cat = cats[lv_no % 3]
-        target = students[(int(sid[1:]) % 40)][0] if cat == "代班" else None
+        target = students[(int(sid[1:]) % 80)][0] if cat == "代班" else None
         db.add(LeaveRequest(req_id=f"LV{lv_no:03d}", student_id=sid, shift_id=shift_id,
                            category=cat, reason="个人事务，申请" + cat, target_student_id=target,
                            apply_time=datetime(2026, 12, 9, 18, 0),
@@ -220,6 +220,16 @@ def init_seed(db):
                          valid_hours=round(hours, 2), status=status, reviewer=reviewer,
                          review_time=datetime(2026, 12, 6, 10, 20) if status == "已审核" else None))
         hour_rows.append((sid, pid, month, hours, status))
+        hour_no += 1
+
+    # 保证演示账号 S001 在 2026-11 有一条已审核工时
+    if not any(h[0] == "S001" and h[2] == "2026-11" for h in hour_rows):
+        pid = recruits[0][1]
+        hours = 6.0
+        db.add(WorkHour(hour_id=f"W{hour_no:03d}", student_id="S001", post_id=pid, month="2026-11",
+                         valid_hours=hours, status="已审核", reviewer="admin1",
+                         review_time=datetime(2026, 12, 6, 10, 20)))
+        hour_rows.append(("S001", pid, "2026-11", hours, "已审核"))
         hour_no += 1
 
     # 薪酬核算：已审核工时生成薪酬单

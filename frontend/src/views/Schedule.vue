@@ -1,107 +1,220 @@
 <template>
   <div>
-    <el-card v-if="!isStudent" shadow="never" class="add-card">
+    <el-card shadow="never">
       <div class="bar">
         <div>
-          <div class="h">新增排班</div>
-          <div class="sub">BR1 同时段冲突自动拦截；BR2 周/日/月工时超限自动拦截</div>
+          <div class="h">{{ isStudent ? '我的排班' : '排班管理' }}</div>
+          <div class="sub">课程表样式查看班次，BR1 同时段冲突、BR2 工时超限自动拦截</div>
+        </div>
+        <el-button v-if="canEdit" type="primary" :icon="Plus" @click="openAdd">新增排班</el-button>
+      </div>
+
+      <div class="toolbar">
+        <el-select v-model="filterPost" placeholder="全部岗位" clearable style="width:220px">
+          <el-option v-for="p in posts" :key="p.post_id" :label="p.post_name" :value="p.post_id" />
+        </el-select>
+        <span class="count">共 {{ filteredRows.length }} 个班次</span>
+      </div>
+
+      <div class="course-table">
+        <div class="ct-row ct-head">
+          <div class="ct-corner">时段 / 星期</div>
+          <div class="ct-cell" v-for="d in weekdays" :key="d">{{ d }}</div>
+        </div>
+        <div class="ct-row" v-for="slot in slots" :key="slot.key">
+          <div class="ct-corner">
+            <div class="slot-name">{{ slot.label }}</div>
+            <div class="slot-time">{{ slot.time }}</div>
+          </div>
+          <div class="ct-cell" v-for="day in 7" :key="day">
+            <div
+              v-for="s in cellRows(slot.key, day - 1)"
+              :key="s.shift_id"
+              class="shift-card"
+              :class="{ mine: s.student_id === user.ref_no }"
+            >
+              <div class="shift-post">{{ s.post_name }}</div>
+              <div class="shift-student">{{ s.student_name }}</div>
+              <div class="shift-time">{{ s.start_time }} - {{ s.end_time }}</div>
+              <el-tag size="small" class="shift-type" :type="typeTag(s.shift_type)">{{ s.shift_type }}</el-tag>
+              <div v-if="canEdit" class="shift-ops">
+                <el-button link type="primary" size="small" @click="openEdit(s)">编辑</el-button>
+                <el-button link type="danger" size="small" @click="removeRow(s)">删除</el-button>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
-      <el-form inline>
+    </el-card>
+
+    <el-dialog v-model="dialog.visible" :title="dialog.editId ? '编辑排班' : '新增排班'" width="460px">
+      <el-form label-width="80px">
         <el-form-item label="岗位">
-          <el-select v-model="form.post_id" style="width:200px">
+          <el-select v-model="dialog.post_id" placeholder="选择岗位" style="width:100%">
             <el-option v-for="p in posts" :key="p.post_id" :label="p.post_name" :value="p.post_id" />
           </el-select>
         </el-form-item>
         <el-form-item label="学生">
-          <el-select v-model="form.student_id" style="width:160px">
+          <el-select v-model="dialog.student_id" placeholder="选择学生" style="width:100%">
             <el-option v-for="s in students" :key="s.student_id" :label="s.student_name" :value="s.student_id" />
           </el-select>
         </el-form-item>
-        <el-form-item label="日期"><el-date-picker v-model="form.date" type="date" value-format="YYYY-MM-DD" /></el-form-item>
-        <el-form-item label="开始"><el-time-picker v-model="form.start_time" format="HH:mm" value-format="HH:mm" /></el-form-item>
-        <el-form-item label="结束"><el-time-picker v-model="form.end_time" format="HH:mm" value-format="HH:mm" /></el-form-item>
-        <el-form-item label="时段类型">
-          <el-select v-model="form.shift_type" style="width:110px">
+        <el-form-item label="日期">
+          <el-date-picker v-model="dialog.date" type="date" value-format="YYYY-MM-DD" style="width:100%" />
+        </el-form-item>
+        <el-form-item label="开始">
+          <el-time-picker v-model="dialog.start_time" format="HH:mm" value-format="HH:mm" style="width:100%" />
+        </el-form-item>
+        <el-form-item label="结束">
+          <el-time-picker v-model="dialog.end_time" format="HH:mm" value-format="HH:mm" style="width:100%" />
+        </el-form-item>
+        <el-form-item label="类型">
+          <el-select v-model="dialog.shift_type" style="width:100%">
             <el-option label="工作日" value="工作日" />
             <el-option label="夜间" value="夜间" />
             <el-option label="节假日" value="节假日" />
           </el-select>
         </el-form-item>
-        <el-button type="primary" @click="addShift">排 班</el-button>
       </el-form>
-    </el-card>
-
-    <el-card shadow="never">
-      <div class="bar">
-        <div>
-          <div class="h">{{ isStudent ? '我的排班' : '排班管理' }}</div>
-          <div class="sub">{{ isStudent ? '本人已发布的班次安排' : '各岗位班次安排与发布状态' }}</div>
-        </div>
-      </div>
-      <el-table :data="rows" stripe>
-        <el-table-column prop="date" label="日期" width="120" />
-        <el-table-column label="岗位" width="180">
-          <template #default="{ row }">{{ postName(row.post_id) }}</template>
-        </el-table-column>
-        <el-table-column label="学生" width="120">
-          <template #default="{ row }">{{ studentName(row.student_id) }}</template>
-        </el-table-column>
-        <el-table-column label="时段" width="150">
-          <template #default="{ row }">{{ row.start_time }} - {{ row.end_time }}</template>
-        </el-table-column>
-        <el-table-column prop="shift_type" label="类型" width="100">
-          <template #default="{ row }">
-            <el-tag :type="row.shift_type === '夜间' ? 'warning' : row.shift_type === '节假日' ? 'danger' : 'info'">{{ row.shift_type }}</el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column prop="status" label="状态" width="100">
-          <template #default="{ row }">
-            <el-tag :type="row.status === '已发布' ? 'success' : 'info'">{{ row.status }}</el-tag>
-          </template>
-        </el-table-column>
-      </el-table>
-    </el-card>
+      <template #footer>
+        <el-button @click="dialog.visible = false">取消</el-button>
+        <el-button type="primary" @click="submitForm">保存</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
 import { onMounted, reactive, ref, computed } from 'vue'
 import api from '../api'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { Plus } from '@element-plus/icons-vue'
 
 const user = JSON.parse(localStorage.getItem('user') || 'null')
 const isStudent = computed(() => user.role === 'student')
+const canEdit = computed(() => !isStudent.value)
+
+const weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
+const slots = [
+  { key: '上午', label: '上午', time: '09:00 - 12:00' },
+  { key: '下午', label: '下午', time: '14:00 - 17:00' },
+  { key: '晚间', label: '晚间', time: '18:00 - 20:00' }
+]
+
 const rows = ref([])
 const posts = ref([])
 const recruits = ref([])
-const form = reactive({ post_id: '', student_id: '', date: '', start_time: '', end_time: '', shift_type: '工作日', week: '' })
+const filterPost = ref('')
+const dialog = reactive({ visible: false, editId: '', post_id: '', student_id: '', date: '', start_time: '', end_time: '', shift_type: '工作日' })
 
 const students = computed(() => recruits.value.map(r => ({ student_id: r.student_id, student_name: r.student_name })))
-const postName = id => posts.value.find(p => p.post_id === id)?.post_name || id
-const studentName = id => students.value.find(s => s.student_id === id)?.student_name || id
+
+function typeTag(t) {
+  return t === '夜间' ? 'warning' : t === '节假日' ? 'danger' : 'info'
+}
+
+function slotOf(start) {
+  const h = +start.slice(0, 2)
+  if (h < 12) return '上午'
+  if (h < 18) return '下午'
+  return '晚间'
+}
+
+function weekdayOf(date) {
+  const d = new Date(date)
+  return (d.getDay() + 6) % 7
+}
+
+const filteredRows = computed(() => {
+  let list = rows.value
+  if (filterPost.value) list = list.filter(r => r.post_id === filterPost.value)
+  return list
+})
+
+function cellRows(slotKey, day) {
+  return filteredRows.value.filter(r => slotOf(r.start_time) === slotKey && weekdayOf(r.date) === day)
+}
 
 async function load() {
   rows.value = await api.get('/shifts')
   posts.value = await api.get('/posts')
   recruits.value = await api.get('/recruits')
 }
-async function addShift() {
-  if (!form.post_id || !form.student_id || !form.date) return ElMessage.warning('请完整选择岗位、学生与日期')
+
+function openAdd() {
+  Object.assign(dialog, { visible: true, editId: '', post_id: '', student_id: '', date: '', start_time: '', end_time: '', shift_type: '工作日' })
+}
+
+function openEdit(row) {
+  Object.assign(dialog, {
+    visible: true,
+    editId: row.shift_id,
+    post_id: row.post_id,
+    student_id: row.student_id,
+    date: row.date,
+    start_time: row.start_time,
+    end_time: row.end_time,
+    shift_type: row.shift_type || '工作日'
+  })
+}
+
+async function submitForm() {
+  if (!dialog.post_id || !dialog.student_id || !dialog.date || !dialog.start_time || !dialog.end_time) {
+    return ElMessage.warning('请完整填写岗位、学生、日期和时段')
+  }
+  const payload = { ...dialog }
+  delete payload.visible
+  delete payload.editId
   try {
-    await api.post('/shifts', form)
-    ElMessage.success('排班已发布')
+    if (dialog.editId) {
+      await api.put(`/shifts/${dialog.editId}`, payload)
+      ElMessage.success('排班已更新')
+    } else {
+      await api.post('/shifts', payload)
+      ElMessage.success('排班已发布')
+    }
+    dialog.visible = false
     load()
   } catch (e) {
     ElMessage.error(e.message)
   }
 }
+
+async function removeRow(row) {
+  try {
+    await ElMessageBox.confirm(`确认删除 ${row.date} ${row.start_time} 的这条班次吗？`, '删除确认', { type: 'warning' })
+    await api.delete(`/shifts/${row.shift_id}`)
+    ElMessage.success('班次已删除')
+    load()
+  } catch (e) {
+    if (e !== 'cancel') ElMessage.error(e.message)
+  }
+}
+
 onMounted(load)
 </script>
 
 <style scoped>
-.add-card { margin-bottom: 16px; }
-.bar { margin-bottom: 14px; }
+.bar { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 14px; }
 .h { font-weight: 600; color: #2b4a73; font-size: 16px; }
 .sub { color: #90a4bf; font-size: 12px; margin-top: 4px; }
+.toolbar { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.count { color: #6b82a6; font-size: 13px; }
+
+.course-table { border: 1px solid #d9e4f2; border-radius: 8px; overflow: hidden; }
+.ct-row { display: grid; grid-template-columns: 130px repeat(7, 1fr); }
+.ct-row + .ct-row { border-top: 1px solid #d9e4f2; }
+.ct-corner, .ct-cell { min-height: 86px; border-right: 1px solid #d9e4f2; padding: 8px; }
+.ct-corner:last-child, .ct-cell:last-child { border-right: none; }
+.ct-head .ct-corner, .ct-head .ct-cell { min-height: 40px; background: #eef4ff; font-weight: 600; color: #2b4a73; text-align: center; }
+.slot-name { font-weight: 600; color: #2b4a73; }
+.slot-time { color: #90a4bf; font-size: 12px; margin-top: 2px; }
+
+.shift-card { background: #f4f8ff; border: 1px solid #cfe0f5; border-radius: 6px; padding: 6px 8px; margin-bottom: 6px; }
+.shift-card.mine { background: #e8f1ff; border-color: #1f6feb; }
+.shift-post { font-weight: 600; color: #2b4a73; font-size: 13px; }
+.shift-student { color: #415a7a; font-size: 12px; margin: 2px 0; }
+.shift-time { color: #6b82a6; font-size: 12px; }
+.shift-type { margin-top: 4px; }
+.shift-ops { display: flex; gap: 4px; margin-top: 2px; }
 </style>

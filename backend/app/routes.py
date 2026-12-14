@@ -289,6 +289,15 @@ def hire(body: dict, user: m.UserRole = Depends(require("manager", "center_admin
 
 
 # ---------- 排班与班次 ----------
+def _shift_conflict(db, sid, date, start, end, exclude_id=None):
+    for s in db.query(m.Shift).filter_by(student_id=sid, date=date).all():
+        if exclude_id and s.shift_id == exclude_id:
+            continue
+        if _minutes(start) < _minutes(s.end_time) and _minutes(end) > _minutes(s.start_time):
+            return True
+    return False
+
+
 @router.get("/shifts")
 def list_shifts(post_id: str = None, student_id: str = None, date: str = None,
                 user: m.UserRole = Depends(require("student", "manager", "center_admin")), db: Session = Depends(get_db)):
@@ -303,7 +312,15 @@ def list_shifts(post_id: str = None, student_id: str = None, date: str = None,
         q = q.filter_by(student_id=student_id)
     if date:
         q = q.filter_by(date=date)
-    return [ser(s) for s in q.all()]
+    names = {s.student_id: s.name for s in db.query(m.Student).all()}
+    pnames = {p.post_id: p.post_name for p in db.query(m.Post).all()}
+    out = []
+    for s in q.all():
+        d = ser(s)
+        d["student_name"] = names.get(s.student_id, "")
+        d["post_name"] = pnames.get(s.post_id, "")
+        out.append(d)
+    return out
 
 
 @router.post("/shifts")
@@ -321,13 +338,11 @@ def add_shift(body: dict, user: m.UserRole = Depends(require("manager", "center_
     weekly_limit = float(_param(db, "weekly_limit", 20))
     monthly_limit = float(_param(db, "monthly_limit", 40))
 
+    if _shift_conflict(db, sid, date, body["start_time"], body["end_time"]):
+        raise HTTPException(409, "BR1：该学生此时段已有排班，存在冲突")
+
     same_day = db.query(m.Shift).filter_by(student_id=sid, date=date).all()
-    day_hours = 0
-    for s in same_day:
-        if _minutes(body["start_time"]) < _minutes(s.end_time) and \
-           _minutes(body["end_time"]) > _minutes(s.start_time):
-            raise HTTPException(409, "BR1：该学生此时段已有排班，存在冲突")
-        day_hours += _hours(s.start_time, s.end_time)
+    day_hours = sum(_hours(s.start_time, s.end_time) for s in same_day)
     if day_hours + new_hours > daily_limit + 1e-6:
         raise HTTPException(409, f"BR2：单日工时超上限 {daily_limit} 小时")
 
@@ -338,23 +353,72 @@ def add_shift(body: dict, user: m.UserRole = Depends(require("manager", "center_
     for s in db.query(m.Shift).filter_by(student_id=sid).all():
         if s.date[:7] == month:
             month_hours += _hours(s.start_time, s.end_time)
-        if week and s.date[:7] == month and True:
+        if week and s.date[:7] == month:
             week_hours += _hours(s.start_time, s.end_time)
     if month_hours + new_hours > monthly_limit + 1e-6:
         raise HTTPException(409, f"BR2：月度工时超上限 {monthly_limit} 小时")
     if week and week_hours + new_hours > weekly_limit + 1e-6:
         raise HTTPException(409, f"BR2：周工时超上限 {weekly_limit} 小时")
 
-    shift = m.Shift(shift_id=_next_id(db, m.Shift, "SH"), post_id=pid, student_id=sid,
-                    date=date, start_time=body["start_time"], end_time=body["end_time"],
-                    shift_type=body.get("shift_type", "工作日"), status="已发布")
-    db.add(shift)
     sch = m.Schedule(schedule_id=_next_id(db, m.Schedule, "SC"), post_id=pid, student_id=sid,
                      week=week, publisher=user.login_name, status="已发布")
     db.add(sch)
+    db.flush()
+    shift = m.Shift(shift_id=_next_id(db, m.Shift, "SH"), schedule_id=sch.schedule_id,
+                    post_id=pid, student_id=sid, date=date,
+                    start_time=body["start_time"], end_time=body["end_time"],
+                    shift_type=body.get("shift_type", "工作日"), status="已发布")
+    db.add(shift)
     _log(db, user, "发布排班", sid, detail=f"{date} {body['start_time']}-{body['end_time']}")
     db.commit()
     return ser(shift)
+
+
+@router.put("/shifts/{shift_id}")
+def update_shift(shift_id: str, body: dict, user: m.UserRole = Depends(require("manager", "center_admin")), db: Session = Depends(get_db)):
+    shift = db.query(m.Shift).get(shift_id)
+    if not shift:
+        raise HTTPException(404, "班次不存在")
+    sid, pid, date = body["student_id"], body["post_id"], body["date"]
+    if _minutes(body["end_time"]) <= _minutes(body["start_time"]):
+        raise HTTPException(400, "结束时间必须晚于开始时间")
+    if user.role == "manager":
+        post = db.query(m.Post).get(pid)
+        if not post or post.dept_id != user.ref_no:
+            raise HTTPException(403, "只能为本部门排班")
+    if _shift_conflict(db, sid, date, body["start_time"], body["end_time"], exclude_id=shift_id):
+        raise HTTPException(409, "BR1：该学生此时段已有排班，存在冲突")
+
+    shift.post_id = pid
+    shift.student_id = sid
+    shift.date = date
+    shift.start_time = body["start_time"]
+    shift.end_time = body["end_time"]
+    shift.shift_type = body.get("shift_type", "工作日")
+    sch = db.query(m.Schedule).filter_by(schedule_id=shift.schedule_id).first()
+    if sch:
+        sch.post_id = pid
+        sch.student_id = sid
+        sch.week = body.get("week", sch.week)
+    _log(db, user, "编辑排班", shift_id, detail=f"{date} {body['start_time']}-{body['end_time']}")
+    db.commit()
+    return ser(shift)
+
+
+@router.delete("/shifts/{shift_id}")
+def delete_shift(shift_id: str, user: m.UserRole = Depends(require("manager", "center_admin")), db: Session = Depends(get_db)):
+    shift = db.query(m.Shift).get(shift_id)
+    if not shift:
+        raise HTTPException(404, "班次不存在")
+    if user.role == "manager":
+        post = db.query(m.Post).get(shift.post_id)
+        if not post or post.dept_id != user.ref_no:
+            raise HTTPException(403, "只能删除本部门班次")
+    db.query(m.Schedule).filter_by(schedule_id=shift.schedule_id).delete()
+    db.delete(shift)
+    _log(db, user, "删除排班", shift_id)
+    db.commit()
+    return {"ok": True}
 
 
 # ---------- 考勤与工时 ----------
