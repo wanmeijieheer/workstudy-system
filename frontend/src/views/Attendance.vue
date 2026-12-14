@@ -1,0 +1,97 @@
+<template>
+  <div>
+    <el-card shadow="never" class="block">
+      <div class="bar">
+        <div>
+          <div class="h">考勤记录</div>
+          <div class="sub">打卡方式、地点与异常类型</div>
+        </div>
+        <el-button v-if="!isStudent" type="primary" size="small" @click="aggregate">汇总当月工时</el-button>
+      </div>
+      <el-table :data="attRows" stripe>
+        <el-table-column prop="student_name" label="学生" width="120" />
+        <el-table-column prop="shift_id" label="班次" width="100" />
+        <el-table-column prop="check_time" label="打卡时间" width="170" />
+        <el-table-column prop="check_method" label="方式" width="90" />
+        <el-table-column prop="check_location" label="地点" width="150" />
+        <el-table-column prop="abnormal_type" label="异常类型" width="110">
+          <template #default="{ row }">
+            <el-tag :type="row.abnormal_type === '正常' ? 'success' : 'danger'">{{ row.abnormal_type }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column v-if="!isStudent" label="操作" width="150">
+          <template #default="{ row }">
+            <el-button link type="warning" @click="mark(row, '缺卡')">标记缺卡</el-button>
+            <el-button link type="success" @click="mark(row, '正常')">置为正常</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+    </el-card>
+
+    <el-card shadow="never" class="block">
+      <div class="bar">
+        <div>
+          <div class="h">工时单</div>
+          <div class="sub">有效工时汇总与审核状态</div>
+        </div>
+      </div>
+      <el-table :data="hourRows" stripe>
+        <el-table-column prop="student_name" label="学生" width="120" />
+        <el-table-column prop="post_name" label="岗位" width="170" />
+        <el-table-column prop="month" label="月份" width="100" />
+        <el-table-column prop="valid_hours" label="有效工时" width="100" />
+        <el-table-column prop="status" label="状态" width="100">
+          <template #default="{ row }">
+            <el-tag :type="row.status === '已审核' ? 'success' : 'warning'">{{ row.status }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="reviewer" label="审核人" width="110" />
+        <el-table-column v-if="!isStudent" label="操作" width="160">
+          <template #default="{ row }">
+            <el-button link type="success" @click="review(row, '已审核')">审核通过</el-button>
+            <el-button link type="danger" @click="review(row, '驳回')">驳回</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+    </el-card>
+  </div>
+</template>
+
+<script setup>
+import { onMounted, ref, computed } from 'vue'
+import api from '../api'
+import { ElMessage } from 'element-plus'
+
+const user = JSON.parse(localStorage.getItem('user') || 'null')
+const isStudent = computed(() => user.role === 'student')
+const attRows = ref([])
+const hourRows = ref([])
+const month = new Date().toISOString().slice(0, 7)
+
+async function load() {
+  const q = isStudent.value ? { student_id: user.ref_no } : {}
+  attRows.value = await api.get('/attendance', { params: q })
+  hourRows.value = await api.get('/workhours', { params: { month, ...q } })
+}
+async function aggregate() {
+  await api.post('/workhours/aggregate', { month })
+  ElMessage.success('工时已汇总')
+  load()
+}
+async function mark(row, type) {
+  await api.put(`/attendance/${row.att_id}/mark`, { abnormal_type: type })
+  load()
+}
+async function review(row, status) {
+  await api.put(`/workhours/${row.hour_id}/review`, { status, reviewer: user.login_name })
+  load()
+}
+onMounted(load)
+</script>
+
+<style scoped>
+.block { margin-bottom: 16px; }
+.bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+.h { font-weight: 600; color: #2b4a73; font-size: 16px; }
+.sub { color: #90a4bf; font-size: 12px; margin-top: 4px; }
+</style>
