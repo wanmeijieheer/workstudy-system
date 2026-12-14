@@ -106,19 +106,20 @@ onMounted(async () => { data.value = await api.get('/dashboard') })
 </script>
 
 <style scoped>
-.stat { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+.stat { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; transition: transform 0.25s ease, box-shadow 0.25s ease; }
+.stat:hover { transform: translateY(-3px); }
 .icon {
-  width: 46px;
-  height: 46px;
-  border-radius: 12px;
+  width: 50px;
+  height: 50px;
+  border-radius: 15px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 22px;
+  font-size: 24px;
   flex-shrink: 0;
 }
-.num { font-size: 24px; font-weight: 700; color: #1f2d3d; }
-.label { color: #90a4bf; font-size: 12px; margin-top: 2px; }
+.num { font-size: 26px; font-weight: 700; color: #16263d; }
+.label { color: #647c9e; font-size: 12.5px; margin-top: 2px; }
 
 .row2 { margin-top: 0; }
 .block-title { font-weight: 600; color: #2b4a73; margin-bottom: 14px; }
