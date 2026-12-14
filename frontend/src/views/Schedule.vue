@@ -13,6 +13,7 @@
         <el-select v-model="filterPost" placeholder="全部岗位" clearable style="width:220px">
           <el-option v-for="p in posts" :key="p.post_id" :label="p.post_name" :value="p.post_id" />
         </el-select>
+        <el-input v-model="keyword" placeholder="搜索学生姓名" clearable :prefix-icon="Search" style="width:180px" />
         <div class="week-nav">
           <el-button :disabled="weekOffset <= MIN_OFFSET" @click="shiftWeek(-1)">上一周</el-button>
           <span class="week-label">{{ rangeLabel }}</span>
@@ -93,7 +94,7 @@
 import { onMounted, reactive, ref, computed } from 'vue'
 import api from '../api'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Plus } from '@element-plus/icons-vue'
+import { Plus, Search } from '@element-plus/icons-vue'
 
 const user = JSON.parse(localStorage.getItem('user') || 'null')
 const isStudent = computed(() => user.role === 'student')
@@ -113,6 +114,7 @@ const rows = ref([])
 const posts = ref([])
 const recruits = ref([])
 const filterPost = ref('')
+const keyword = ref('')
 const weekOffset = ref(0)
 const dialog = reactive({ visible: false, editId: '', post_id: '', student_id: '', date: '', start_time: '', end_time: '', shift_type: '工作日' })
 
@@ -172,8 +174,11 @@ function shiftWeek(n) {
 const filteredRows = computed(() => {
   const lo = toISODate(weekRange.value.mon)
   const hi = toISODate(weekRange.value.sun)
+  const kw = keyword.value.trim()
   return rows.value.filter(r =>
-    (!filterPost.value || r.post_id === filterPost.value) && r.date >= lo && r.date <= hi)
+    (!filterPost.value || r.post_id === filterPost.value) &&
+    (!kw || (r.student_name || '').includes(kw)) &&
+    r.date >= lo && r.date <= hi)
 })
 
 function cellRows(slotKey, day) {

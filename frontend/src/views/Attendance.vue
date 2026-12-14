@@ -37,9 +37,12 @@
           <div class="h">考勤记录</div>
           <div class="sub">打卡方式、地点与异常类型</div>
         </div>
-        <el-button v-if="!isStudent" type="primary" size="small" @click="aggregate">汇总当月工时</el-button>
+        <div class="ops">
+          <el-input v-model="keyword" placeholder="搜索学生姓名" clearable :prefix-icon="Search" style="width:180px" />
+          <el-button v-if="!isStudent" type="primary" size="small" @click="aggregate">汇总当月工时</el-button>
+        </div>
       </div>
-      <el-table :data="attRows" stripe>
+      <el-table :data="filteredAtt" stripe>
         <el-table-column prop="student_name" label="学生" width="120" />
         <el-table-column prop="shift_id" label="班次" width="100" />
         <el-table-column prop="check_time" label="打卡时间" width="170" />
@@ -66,7 +69,7 @@
           <div class="sub">{{ isStudent ? '本人有效工时与审核状态' : '有效工时汇总与审核状态' }}</div>
         </div>
       </div>
-      <el-table :data="hourRows" stripe>
+      <el-table :data="filteredHours" stripe>
         <el-table-column prop="student_name" label="学生" width="120" />
         <el-table-column prop="post_name" label="岗位" width="170" />
         <el-table-column prop="month" label="月份" width="100" />
@@ -92,6 +95,7 @@
 import { onMounted, ref, computed, reactive } from 'vue'
 import api from '../api'
 import { ElMessage } from 'element-plus'
+import { Search } from '@element-plus/icons-vue'
 
 const user = JSON.parse(localStorage.getItem('user') || 'null')
 const isStudent = computed(() => user.role === 'student')
@@ -100,7 +104,17 @@ const hourRows = ref([])
 const shiftRows = ref([])
 const posts = ref([])
 const methodMap = reactive({})
+const keyword = ref('')
 const month = new Date().toISOString().slice(0, 7)
+
+const filteredAtt = computed(() => {
+  const kw = keyword.value.trim()
+  return kw ? attRows.value.filter(a => (a.student_name || '').includes(kw)) : attRows.value
+})
+const filteredHours = computed(() => {
+  const kw = keyword.value.trim()
+  return kw ? hourRows.value.filter(h => (h.student_name || '').includes(kw)) : hourRows.value
+})
 
 const attendedIds = computed(() => new Set(attRows.value.map(a => a.shift_id)))
 const pendingShifts = computed(() => shiftRows.value.filter(s => !attendedIds.value.has(s.shift_id)))
@@ -147,6 +161,7 @@ onMounted(load)
 <style scoped>
 .block { margin-bottom: 16px; }
 .bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+.ops { display: flex; gap: 10px; align-items: center; }
 .h { font-weight: 600; color: #2b4a73; font-size: 16px; }
 .sub { color: #90a4bf; font-size: 12px; margin-top: 4px; }
 </style>

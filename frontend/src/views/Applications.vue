@@ -26,8 +26,9 @@
           <div class="h">申请与录用</div>
           <div class="sub">审核学生申请，通过后办理录用上岗</div>
         </div>
+        <el-input v-model="keyword" placeholder="搜索学生姓名" clearable :prefix-icon="Search" style="width:180px" />
       </div>
-      <el-table :data="rows" stripe>
+      <el-table :data="filteredRows" stripe>
         <el-table-column prop="student_name" label="学生" width="120" />
         <el-table-column prop="post_name" label="申请岗位" width="180" />
         <el-table-column prop="preference_order" label="志愿" width="80" />
@@ -53,12 +54,20 @@
 import { onMounted, reactive, ref, computed } from 'vue'
 import api from '../api'
 import { ElMessage } from 'element-plus'
+import { Search } from '@element-plus/icons-vue'
 
 const user = JSON.parse(localStorage.getItem('user') || 'null')
 const isStudent = computed(() => user.role === 'student')
 const rows = ref([])
 const posts = ref([])
+const keyword = ref('')
 const apply = reactive({ post_id: '', preference_order: 1 })
+
+const filteredRows = computed(() => {
+  const kw = keyword.value.trim()
+  if (!kw) return rows.value
+  return rows.value.filter(r => (r.student_name || '').includes(kw))
+})
 
 function statusType(s) {
   return s === '已录用' ? 'success' : s === '通过' ? 'primary' : s === '驳回' ? 'danger' : 'warning'
