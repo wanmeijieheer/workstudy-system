@@ -288,12 +288,21 @@ def init_seed(db):
                        pay_date="2026-12-05", amount=amount, operator="finance1"))
 
     # 操作日志
-    op_types = ["登录", "审核申请", "排班", "工时审核", "薪酬核算", "发放"]
+    op_detail = {
+        "登录": "登录系统",
+        "审核申请": "审核岗位申请",
+        "排班": "发布或调整排班",
+        "工时审核": "审核工时单",
+        "薪酬核算": "核算月度薪酬",
+        "发放": "登记薪酬发放",
+    }
+    op_types = list(op_detail.keys())
     for i in range(30):
+        ot = rng.choice(op_types)
         db.add(OperationLog(user_id=rng.choice(["admin1", "manager1", "finance1", "student1"]),
-                            op_type=rng.choice(op_types), op_target="勤工助学业务",
+                            op_type=ot, op_target="勤工助学业务",
                             op_time=datetime(2026, 12, rng.randint(1, 13), rng.randint(8, 20)),
-                            result="成功"))
+                            result="成功", detail=op_detail[ot]))
 
     # 演示账号
     db.add_all([

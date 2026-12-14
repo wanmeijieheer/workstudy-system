@@ -10,8 +10,7 @@
       <el-table-column prop="op_time" label="操作时间" width="170" />
       <el-table-column prop="user_id" label="操作人" width="130" />
       <el-table-column prop="op_type" label="操作类型" width="120" />
-      <el-table-column prop="op_target" label="操作对象" width="160" />
-      <el-table-column prop="detail" label="详情" min-width="180" />
+      <el-table-column prop="detail" label="详情" min-width="220" />
       <el-table-column prop="result" label="结果" width="100">
         <template #default="{ row }">
           <el-tag :type="row.result === '成功' ? 'success' : 'danger'">{{ row.result }}</el-tag>
