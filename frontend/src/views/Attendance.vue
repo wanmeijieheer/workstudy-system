@@ -1,5 +1,36 @@
 <template>
   <div>
+    <el-card v-if="isStudent" shadow="never" class="block">
+      <div class="bar">
+        <div>
+          <div class="h">待打卡班次</div>
+          <div class="sub">到达岗位后选择方式打卡，缺卡可在「补卡与请假审批」提交补卡</div>
+        </div>
+      </div>
+      <el-table :data="pendingShifts" stripe>
+        <el-table-column prop="date" label="日期" width="120" />
+        <el-table-column label="岗位" width="180">
+          <template #default="{ row }">{{ postName(row.post_id) }}</template>
+        </el-table-column>
+        <el-table-column label="时段" width="150">
+          <template #default="{ row }">{{ row.start_time }} - {{ row.end_time }}</template>
+        </el-table-column>
+        <el-table-column label="打卡方式" width="150">
+          <template #default="{ row }">
+            <el-select v-model="methodMap[row.shift_id]" size="small" style="width:110px">
+              <el-option label="扫码" value="扫码" />
+              <el-option label="定位" value="定位" />
+            </el-select>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="120">
+          <template #default="{ row }">
+            <el-button link type="primary" @click="checkin(row)">打卡</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+    </el-card>
+
     <el-card shadow="never" class="block">
       <div class="bar">
         <div>
@@ -32,7 +63,7 @@
       <div class="bar">
         <div>
           <div class="h">工时单</div>
-          <div class="sub">有效工时汇总与审核状态</div>
+          <div class="sub">{{ isStudent ? '本人有效工时与审核状态' : '有效工时汇总与审核状态' }}</div>
         </div>
       </div>
       <el-table :data="hourRows" stripe>
@@ -58,7 +89,7 @@
 </template>
 
 <script setup>
-import { onMounted, ref, computed } from 'vue'
+import { onMounted, ref, computed, reactive } from 'vue'
 import api from '../api'
 import { ElMessage } from 'element-plus'
 
@@ -66,12 +97,36 @@ const user = JSON.parse(localStorage.getItem('user') || 'null')
 const isStudent = computed(() => user.role === 'student')
 const attRows = ref([])
 const hourRows = ref([])
+const shiftRows = ref([])
+const posts = ref([])
+const methodMap = reactive({})
 const month = new Date().toISOString().slice(0, 7)
+
+const attendedIds = computed(() => new Set(attRows.value.map(a => a.shift_id)))
+const pendingShifts = computed(() => shiftRows.value.filter(s => !attendedIds.value.has(s.shift_id)))
+const postName = id => posts.value.find(p => p.post_id === id)?.post_name || id
 
 async function load() {
   const q = isStudent.value ? { student_id: user.ref_no } : {}
   attRows.value = await api.get('/attendance', { params: q })
   hourRows.value = await api.get('/workhours', { params: { month, ...q } })
+  posts.value = await api.get('/posts')
+  if (isStudent.value) {
+    shiftRows.value = await api.get('/shifts')
+  }
+}
+async function checkin(row) {
+  try {
+    await api.post('/attendance/checkin', {
+      shift_id: row.shift_id,
+      check_method: methodMap[row.shift_id] || '扫码',
+      check_location: '岗位现场'
+    })
+    ElMessage.success('打卡成功')
+    load()
+  } catch (e) {
+    ElMessage.error(e.message)
+  }
 }
 async function aggregate() {
   await api.post('/workhours/aggregate', { month })

@@ -2,26 +2,28 @@
   <el-card shadow="never" class="block">
     <div class="bar">
       <div>
-        <div class="h">薪酬单</div>
-        <div class="sub">按月核算工时薪酬，复核锁定后由财务发放</div>
+        <div class="h">{{ isStudent ? '我的薪酬明细' : '薪酬单' }}</div>
+        <div class="sub">{{ isStudent ? '本人已审核工时对应的应发薪酬' : '按月核算工时薪酬，复核锁定后由财务发放' }}</div>
       </div>
       <div class="ops">
-        <el-date-picker v-model="month" type="month" value-format="YYYY-MM" style="width:150px" />
+        <el-date-picker v-if="!isStudent" v-model="month" type="month" value-format="YYYY-MM" style="width:150px" />
+        <el-button v-if="!isStudent" @click="exportCsv">导出清单</el-button>
         <el-button v-if="isAdmin" type="primary" @click="runPayroll">生成月度核算</el-button>
       </div>
     </div>
     <el-table :data="sheets" stripe>
       <el-table-column prop="student_name" label="学生" width="120" />
       <el-table-column prop="post_name" label="岗位" width="170" />
+      <el-table-column prop="month" label="月份" width="100" />
       <el-table-column prop="valid_hours" label="有效工时" width="100" />
       <el-table-column prop="wage" label="时薪" width="90" />
       <el-table-column prop="amount" label="应发金额(元)" width="120" />
       <el-table-column prop="status" label="状态" width="100">
         <template #default="{ row }">
-          <el-tag :type="row.status === '已锁定' ? 'success' : 'warning'">{{ row.status }}</el-tag>
+          <el-tag :type="row.status === '已锁定' ? 'success' : row.status === '待复核' ? 'warning' : 'info'">{{ row.status }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="170">
+      <el-table-column v-if="!isStudent" label="操作" width="170">
         <template #default="{ row }">
           <el-button v-if="isAdmin" link type="primary" @click="lock(row)">复核锁定</el-button>
           <el-button v-if="isFinance" link type="success" :disabled="row.status !== '已锁定'" @click="openPay(row)">发放</el-button>
@@ -30,7 +32,7 @@
     </el-table>
   </el-card>
 
-  <el-card shadow="never" class="block">
+  <el-card v-if="!isStudent" shadow="never" class="block">
     <div class="bar">
       <div>
         <div class="h">发放记录</div>
@@ -71,6 +73,7 @@ import { ElMessage } from 'element-plus'
 const user = JSON.parse(localStorage.getItem('user') || 'null')
 const isAdmin = computed(() => user.role === 'center_admin')
 const isFinance = computed(() => user.role === 'finance')
+const isStudent = computed(() => user.role === 'student')
 const sheets = ref([])
 const pays = ref([])
 const month = ref(new Date().toISOString().slice(0, 7))
@@ -78,8 +81,9 @@ const payDialog = ref(false)
 const payForm = reactive({ sheet_id: '', pay_method: '银行代发' })
 
 async function load() {
-  sheets.value = await api.get('/payroll', { params: { month: month.value } })
-  pays.value = await api.get('/payments')
+  const params = isStudent.value ? {} : { month: month.value }
+  sheets.value = await api.get('/payroll', { params })
+  if (!isStudent.value) pays.value = await api.get('/payments')
 }
 async function runPayroll() {
   await api.post('/payroll/run', { month: month.value })
@@ -99,6 +103,18 @@ async function confirmPay() {
   ElMessage.success('已发放')
   payDialog.value = false
   load()
+}
+function exportCsv() {
+  const head = ['学号', '姓名', '岗位', '月份', '有效工时', '时薪', '应发金额', '状态']
+  const rows = sheets.value.map(s => [s.student_id || '', s.student_name, s.post_name, s.month, s.valid_hours, s.wage, s.amount, s.status])
+  const csv = [head, ...rows].map(r => r.join(',')).join('\n')
+  const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `薪酬清单_${month.value}.csv`
+  a.click()
+  URL.revokeObjectURL(url)
 }
 onMounted(load)
 </script>

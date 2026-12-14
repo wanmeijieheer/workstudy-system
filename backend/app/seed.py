@@ -3,6 +3,7 @@ from datetime import datetime
 from .models import (
     Department, Student, Post, Application, Recruitment, Schedule, Shift, Attendance,
     WorkHour, PayrollStandard, PayrollSheet, Payment, UserRole, OperationLog,
+    MakeUpRequest, LeaveRequest, SystemParam,
 )
 
 rng = random.Random(42)
@@ -16,19 +17,20 @@ DEPTS = [
     ("D06", "体育场馆中心", "体育馆 205", "E106"),
 ]
 
+# post: 编号, 名称, 部门, 内容, 时薪, 周需求时段, 月工时上限, 状态, 系数, 需求人数
 POSTS = [
-    ("P01", "图书馆上书借还", "D01", "图书上架、借还登记、书架整理", 15.0, "工作日晚间 18:00-20:00", 40, "已发布", 1.1),
-    ("P02", "期刊阅览管理", "D01", "期刊归架、阅览区巡场、登记借阅", 15.0, "周末上午 09:00-12:00", 30, "已发布", 1.0),
-    ("P03", "办公室助理", "D02", "文件整理、通知录入、资料归档", 14.0, "工作日白天", 40, "已发布", 1.0),
-    ("P04", "文印档案整理", "D02", "复印装订、档案分类与入库", 14.0, "工作日下午", 30, "待审核", 1.0),
-    ("P05", "机房值班助管", "D03", "机房开门值守、设备登记、工位整理", 17.0, "工作日下午 14:00-17:00", 40, "已发布", 1.0),
-    ("P06", "网络设备登记", "D03", "交换机与外设登记、故障单流转", 17.0, "工作日晚间", 30, "已发布", 1.1),
-    ("P07", "助学事务咨询", "D04", "资助政策咨询、表格收发、引导办理", 15.0, "工作日白天", 40, "待审核", 1.0),
-    ("P08", "活动场地布置", "D04", "活动场地布置、物料搬运、现场协助", 15.0, "周末白天", 30, "已发布", 1.0),
-    ("P09", "教务资料录入", "D05", "成绩与排课资料录入、核对归档", 16.0, "工作日下午", 40, "已发布", 1.0),
-    ("P10", "考务协助", "D05", "考场布置、试卷收发、签到登记", 16.0, "考试周白天", 30, "待审核", 1.0),
-    ("P11", "场馆秩序维护", "D06", "场馆开放值守、秩序引导、场地巡查", 15.0, "晚间 18:00-20:00", 40, "已发布", 1.1),
-    ("P12", "器材登记借还", "D06", "体育器材登记、借还核销、清点入库", 15.0, "周末上午", 30, "已发布", 1.0),
+    ("P01", "图书馆上书借还", "D01", "图书上架、借还登记、书架整理", 15.0, "工作日晚间 18:00-20:00", 40, "已发布", 1.1, 4),
+    ("P02", "期刊阅览管理", "D01", "期刊归架、阅览区巡场、登记借阅", 15.0, "周末上午 09:00-12:00", 30, "已发布", 1.0, 5),
+    ("P03", "办公室助理", "D02", "文件整理、通知录入、资料归档", 14.0, "工作日白天", 40, "已发布", 1.0, 3),
+    ("P04", "文印档案整理", "D02", "复印装订、档案分类与入库", 14.0, "工作日下午", 30, "待审核", 1.0, 1),
+    ("P05", "机房值班助管", "D03", "机房开门值守、设备登记、工位整理", 17.0, "工作日下午 14:00-17:00", 40, "已发布", 1.0, 3),
+    ("P06", "网络设备登记", "D03", "交换机与外设登记、故障单流转", 17.0, "工作日晚间", 30, "已发布", 1.1, 3),
+    ("P07", "助学事务咨询", "D04", "资助政策咨询、表格收发、引导办理", 15.0, "工作日白天", 40, "待审核", 1.0, 2),
+    ("P08", "活动场地布置", "D04", "活动场地布置、物料搬运、现场协助", 15.0, "周末白天", 30, "已发布", 1.0, 4),
+    ("P09", "教务资料录入", "D05", "成绩与排课资料录入、核对归档", 16.0, "工作日下午", 40, "已发布", 1.0, 3),
+    ("P10", "考务协助", "D05", "考场布置、试卷收发、签到登记", 16.0, "考试周白天", 30, "待审核", 1.0, 1),
+    ("P11", "场馆秩序维护", "D06", "场馆开放值守、秩序引导、场地巡查", 15.0, "晚间 18:00-20:00", 40, "已发布", 1.1, 3),
+    ("P12", "器材登记借还", "D06", "体育器材登记、借还核销、清点入库", 15.0, "周末上午", 30, "已发布", 1.0, 3),
 ]
 
 FIRST = ["蒋", "李", "王", "赵", "陈", "刘", "杨", "黄", "周", "吴",
@@ -41,7 +43,17 @@ GRADES = ["2023 级", "2024 级", "2025 级"]
 DATES = ["2026-11-24", "2026-11-25", "2026-11-26", "2026-11-27",
          "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04",
          "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11", "2026-12-12"]
-SLOTS = [("09:00", "12:00", "上午"), ("14:00", "17:00", "下午"), ("18:00", "20:00", "晚间")]
+SLOTS = [("09:00", "12:00", "上午", "工作日"), ("14:00", "17:00", "下午", "工作日"),
+         ("18:00", "20:00", "晚间", "夜间")]
+
+PARAMS = [
+    ("weekly_limit", "20", "单生周工时上限（小时）"),
+    ("daily_limit", "4", "单生日工时上限（小时）"),
+    ("monthly_limit", "40", "单生月工时上限（小时）"),
+    ("monthly_pay_cap", "1500", "月度应发薪酬封顶（元）"),
+    ("transfer_hours", "24", "调班须提前提交（小时）"),
+    ("makeup_days", "3", "缺卡补卡时限（日）"),
+]
 
 
 def _hours(start, end):
@@ -53,6 +65,10 @@ def _hours(start, end):
 def init_seed(db):
     if db.query(Department).count() > 0:
         return
+
+    # 业务参数
+    for key, val, remark in PARAMS:
+        db.add(SystemParam(param_key=key, param_value=val, remark=remark))
 
     # 部门
     for did, name, loc, leader in DEPTS:
@@ -70,9 +86,10 @@ def init_seed(db):
                        available_time="工作日晚间、周末", status="在岗"))
 
     # 岗位 + 薪酬标准
-    for pid, pname, did, content, wage, slots, limit, status, coef in POSTS:
+    for pid, pname, did, content, wage, slots, limit, status, coef, headcount in POSTS:
         db.add(Post(post_id=pid, post_name=pname, dept_id=did, work_content=content,
-                    hourly_wage=wage, weekly_slots=slots, monthly_hour_limit=limit, status=status))
+                    headcount=headcount, hourly_wage=wage, weekly_slots=slots,
+                    monthly_hour_limit=limit, status=status))
         db.add(PayrollStandard(std_id=f"STD{pid[1:]}", post_id=pid, hourly_wage=wage,
                                time_coefficient=coef, effective_date="2026-01-01",
                                expire_date="2026-12-31"))
@@ -91,6 +108,12 @@ def init_seed(db):
                            preference_order=1,
                            apply_time=datetime(2026, 9, 1 + i % 20, 10, i % 50),
                            audit_status="已录用"))
+
+    # 额外两名在岗学生暂未排班次，用于演示 BR8 零工时提醒
+    db.add(Recruitment(recruit_id="R027", student_id="S027", post_id="P02",
+                       recruit_time=datetime(2026, 9, 20, 10, 0), onboard_date="2026-09-20", status="在岗"))
+    db.add(Recruitment(recruit_id="R028", student_id="S028", post_id="P08",
+                       recruit_time=datetime(2026, 9, 20, 10, 0), onboard_date="2026-09-20", status="在岗"))
 
     # 额外申请：待审核 / 通过 / 驳回
     extra_status = ["待审核"] * 10 + ["通过"] * 8 + ["驳回"] * 6
@@ -112,6 +135,8 @@ def init_seed(db):
     # 排班 + 班次 + 考勤
     shift_no = 1
     att_no = 1
+    shift_records = []
+    att_records = []
     conflict = {}
     for sid, pid in recruits:
         for _ in range(rng.randint(3, 4)):
@@ -127,15 +152,47 @@ def init_seed(db):
             db.add(Schedule(schedule_id=f"SC{shift_no:03d}", post_id=pid, student_id=sid,
                             week="2026-W50", publisher="admin1", status="已发布"))
             db.add(Shift(shift_id=shift_id, post_id=pid, student_id=sid, date=date,
-                         start_time=slot[0], end_time=slot[1], status="已发布"))
+                         start_time=slot[0], end_time=slot[1], shift_type=slot[3], status="已发布"))
             abnormal = rng.choices(["正常", "缺卡", "迟到"], [0.78, 0.11, 0.11])[0]
-            db.add(Attendance(att_id=f"A{att_no:03d}", shift_id=shift_id, student_id=sid,
+            att_id = f"A{att_no:03d}"
+            db.add(Attendance(att_id=att_id, shift_id=shift_id, student_id=sid,
                               check_time=datetime(2026, int(date[5:7]), int(date[8:10]),
                                                   int(slot[0][:2]), rng.randint(0, 59)),
                               check_method=rng.choice(["扫码", "定位"]),
                               check_location="岗位现场", abnormal_type=abnormal))
+            shift_records.append((shift_id, sid, pid, date, slot[3]))
+            att_records.append((att_id, sid, shift_id, abnormal))
             shift_no += 1
             att_no += 1
+
+    # 补卡申请：部分缺卡记录提交补卡
+    mk_no = 1
+    for att_id, sid, shift_id, abnormal in att_records:
+        if abnormal == "缺卡" and mk_no <= 8:
+            status = "通过" if mk_no <= 3 else "待审批"
+            db.add(MakeUpRequest(req_id=f"MK{mk_no:03d}", att_id=att_id, student_id=sid,
+                                 reason="现场漏打卡，申请补卡", apply_time=datetime(2026, 12, 10, 12, 0),
+                                 status=status, reviewer="admin1" if status == "通过" else None,
+                                 review_time=datetime(2026, 12, 11, 9, 0) if status == "通过" else None))
+            if status == "通过":
+                att = db.query(Attendance).get(att_id)
+                if att:
+                    att.abnormal_type = "正常"
+            mk_no += 1
+
+    # 请假 / 调班 / 代班申请
+    lv_no = 1
+    cats = ["请假", "调班", "代班"]
+    for shift_id, sid, pid, date, stype in shift_records[:12]:
+        cat = cats[lv_no % 3]
+        target = students[(int(sid[1:]) % 40)][0] if cat == "代班" else None
+        db.add(LeaveRequest(req_id=f"LV{lv_no:03d}", student_id=sid, shift_id=shift_id,
+                           category=cat, reason="个人事务，申请" + cat, target_student_id=target,
+                           apply_time=datetime(2026, 12, 9, 18, 0),
+                           status="待审批" if lv_no > 4 else "通过",
+                           reviewer="admin1" if lv_no <= 4 else None,
+                           review_time=datetime(2026, 12, 10, 10, 0) if lv_no <= 4 else None))
+        lv_no += 1
 
     # 工时汇总：按 学生+岗位+月份 统计正常班次
     db.flush()

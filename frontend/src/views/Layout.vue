@@ -21,7 +21,7 @@
           <span>{{ m.title }}</span>
         </el-menu-item>
       </el-menu>
-      <div class="aside-foot">v0.1 课程设计演示版</div>
+      <div class="aside-foot">v0.2 课程设计演示版</div>
     </el-aside>
     <el-container>
       <el-header class="header">
@@ -31,7 +31,7 @@
           <span class="page">{{ $route.meta.title }}</span>
         </div>
         <div class="user">
-          <el-tag class="role-tag" effect="dark">{{ roleLabel[user.role] }}</el-tag>
+          <el-tag class="role-tag" effect="dark">{{ user.role_label || roleLabel[user.role] }}</el-tag>
           <span class="uname">{{ user.login_name }}</span>
           <el-button link type="primary" @click="logout">
             <el-icon><SwitchButton /></el-icon> 退出
@@ -61,12 +61,18 @@ const roleLabel = {
 }
 
 const allMenus = [
-  { path: '/dashboard', title: '工时看板', icon: 'DataBoard', roles: ['student', 'manager', 'center_admin', 'finance', 'sysadmin'] },
+  { path: '/dashboard', title: '工作台', icon: 'DataBoard', roles: ['student', 'manager', 'center_admin', 'finance', 'sysadmin'] },
   { path: '/posts', title: '岗位管理', icon: 'Briefcase', roles: ['manager', 'center_admin', 'sysadmin'] },
   { path: '/applications', title: '申请与录用', icon: 'EditPen', roles: ['student', 'manager', 'center_admin'] },
   { path: '/schedule', title: '排班管理', icon: 'Calendar', roles: ['student', 'manager', 'center_admin'] },
   { path: '/attendance', title: '考勤与工时', icon: 'Clock', roles: ['student', 'manager', 'center_admin'] },
-  { path: '/payroll', title: '薪酬核算与发放', icon: 'Money', roles: ['center_admin', 'finance'] }
+  { path: '/requests', title: '补卡与请假审批', icon: 'Document', roles: ['student', 'manager', 'center_admin'] },
+  { path: '/payroll', title: '薪酬核算与发放', icon: 'Money', roles: ['center_admin', 'finance', 'student'] },
+  { path: '/standards', title: '薪酬标准', icon: 'PriceTag', roles: ['center_admin', 'finance', 'sysadmin'] },
+  { path: '/users', title: '账号与角色', icon: 'User', roles: ['sysadmin'] },
+  { path: '/departments', title: '部门管理', icon: 'OfficeBuilding', roles: ['sysadmin'] },
+  { path: '/params', title: '参数配置', icon: 'Setting', roles: ['center_admin', 'sysadmin'] },
+  { path: '/logs', title: '操作日志', icon: 'List', roles: ['center_admin', 'sysadmin'] }
 ]
 
 const menus = computed(() => allMenus.filter(m => m.roles.includes(user.role)))

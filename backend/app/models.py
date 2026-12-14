@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Float, DateTime
+from sqlalchemy import Column, Integer, String, Float, DateTime, Text
 from datetime import datetime
 from .db import Base
 
@@ -29,6 +29,7 @@ class Post(Base):
     post_name = Column(String(50), nullable=False)
     dept_id = Column(String(20), nullable=False)
     work_content = Column(String(200))
+    headcount = Column(Integer, default=1)
     hourly_wage = Column(Float, default=15.0)
     weekly_slots = Column(String(200))
     monthly_hour_limit = Column(Float, default=40)
@@ -75,6 +76,7 @@ class Shift(Base):
     date = Column(String(20), nullable=False)
     start_time = Column(String(10), nullable=False)
     end_time = Column(String(10), nullable=False)
+    shift_type = Column(String(10), default="工作日")
     status = Column(String(10), default="已发布")
 
 
@@ -151,3 +153,40 @@ class OperationLog(Base):
     op_target = Column(String(50))
     op_time = Column(DateTime, default=datetime.now)
     result = Column(String(20))
+    detail = Column(String(200))
+
+
+class MakeUpRequest(Base):
+    """补卡申请：学生对缺卡班次提交，负责人/中心审批（BR4）。"""
+    __tablename__ = "makeup_request"
+    req_id = Column(String(20), primary_key=True)
+    att_id = Column(String(20), nullable=False)
+    student_id = Column(String(20), nullable=False)
+    reason = Column(String(200))
+    apply_time = Column(DateTime, default=datetime.now)
+    status = Column(String(10), default="待审批")
+    reviewer = Column(String(20))
+    review_time = Column(DateTime)
+
+
+class LeaveRequest(Base):
+    """请假 / 调班 / 代班申请（BR3、BR5）。"""
+    __tablename__ = "leave_request"
+    req_id = Column(String(20), primary_key=True)
+    student_id = Column(String(20), nullable=False)
+    shift_id = Column(String(20), nullable=False)
+    category = Column(String(10), default="请假")
+    reason = Column(String(200))
+    target_student_id = Column(String(20))
+    apply_time = Column(DateTime, default=datetime.now)
+    status = Column(String(10), default="待审批")
+    reviewer = Column(String(20))
+    review_time = Column(DateTime)
+
+
+class SystemParam(Base):
+    """业务参数配置：工时上限、薪酬封顶、调班时限等（BR2、BR9）。"""
+    __tablename__ = "system_param"
+    param_key = Column(String(30), primary_key=True)
+    param_value = Column(String(50))
+    remark = Column(String(100))
