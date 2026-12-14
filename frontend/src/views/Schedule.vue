@@ -13,6 +13,11 @@
         <el-select v-model="filterPost" placeholder="全部岗位" clearable style="width:220px">
           <el-option v-for="p in posts" :key="p.post_id" :label="p.post_name" :value="p.post_id" />
         </el-select>
+        <div class="week-nav">
+          <el-button :disabled="weekOffset <= MIN_OFFSET" @click="shiftWeek(-1)">上一周</el-button>
+          <span class="week-label">{{ rangeLabel }}</span>
+          <el-button :disabled="weekOffset >= MAX_OFFSET" @click="shiftWeek(1)">下一周</el-button>
+        </div>
         <span class="count">共 {{ filteredRows.length }} 个班次</span>
       </div>
 
@@ -101,10 +106,14 @@ const slots = [
   { key: '晚间', label: '晚间', time: '18:00 - 20:00' }
 ]
 
+const MIN_OFFSET = -3
+const MAX_OFFSET = 1
+
 const rows = ref([])
 const posts = ref([])
 const recruits = ref([])
 const filterPost = ref('')
+const weekOffset = ref(0)
 const dialog = reactive({ visible: false, editId: '', post_id: '', student_id: '', date: '', start_time: '', end_time: '', shift_type: '工作日' })
 
 const students = computed(() => recruits.value.map(r => ({ student_id: r.student_id, student_name: r.student_name })))
@@ -121,14 +130,50 @@ function slotOf(start) {
 }
 
 function weekdayOf(date) {
-  const d = new Date(date)
+  const d = new Date(date + 'T00:00:00')
   return (d.getDay() + 6) % 7
 }
 
+function toISODate(d) {
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const dd = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${dd}`
+}
+
+const monday0 = computed(() => {
+  const d = new Date()
+  d.setHours(0, 0, 0, 0)
+  const wd = (d.getDay() + 6) % 7
+  const m = new Date(d)
+  m.setDate(d.getDate() - wd)
+  return m
+})
+
+const weekRange = computed(() => {
+  const mon = new Date(monday0.value)
+  mon.setDate(mon.getDate() + weekOffset.value * 7)
+  const sun = new Date(mon)
+  sun.setDate(mon.getDate() + 6)
+  return { mon, sun }
+})
+
+const rangeLabel = computed(() => {
+  const { mon, sun } = weekRange.value
+  const f = d => `${d.getMonth() + 1}月${d.getDate()}日`
+  const label = weekOffset.value === 0 ? '本周' : weekOffset.value === 1 ? '下周' : `过去第 ${-weekOffset.value} 周`
+  return `${label}（${f(mon)} - ${f(sun)}）`
+})
+
+function shiftWeek(n) {
+  weekOffset.value += n
+}
+
 const filteredRows = computed(() => {
-  let list = rows.value
-  if (filterPost.value) list = list.filter(r => r.post_id === filterPost.value)
-  return list
+  const lo = toISODate(weekRange.value.mon)
+  const hi = toISODate(weekRange.value.sun)
+  return rows.value.filter(r =>
+    (!filterPost.value || r.post_id === filterPost.value) && r.date >= lo && r.date <= hi)
 })
 
 function cellRows(slotKey, day) {
@@ -142,7 +187,7 @@ async function load() {
 }
 
 function openAdd() {
-  Object.assign(dialog, { visible: true, editId: '', post_id: '', student_id: '', date: '', start_time: '', end_time: '', shift_type: '工作日' })
+  Object.assign(dialog, { visible: true, editId: '', post_id: '', student_id: '', date: toISODate(weekRange.value.mon), start_time: '', end_time: '', shift_type: '工作日' })
 }
 
 function openEdit(row) {
@@ -199,7 +244,9 @@ onMounted(load)
 .h { font-weight: 600; color: #2b4a73; font-size: 16px; }
 .sub { color: #90a4bf; font-size: 12px; margin-top: 4px; }
 .toolbar { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
-.count { color: #6b82a6; font-size: 13px; }
+.week-nav { display: flex; align-items: center; gap: 10px; }
+.week-label { font-weight: 600; color: #2b4a73; font-size: 14px; white-space: nowrap; }
+.count { color: #6b82a6; font-size: 13px; margin-left: auto; }
 
 .course-table { border: 1px solid #d9e4f2; border-radius: 8px; overflow: hidden; }
 .ct-row { display: grid; grid-template-columns: 130px repeat(7, 1fr); }

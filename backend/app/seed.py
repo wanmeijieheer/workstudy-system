@@ -1,5 +1,5 @@
 import random
-from datetime import datetime
+from datetime import datetime, date, timedelta
 from .models import (
     Department, Student, Post, Application, Recruitment, Schedule, Shift, Attendance,
     WorkHour, PayrollStandard, PayrollSheet, Payment, UserRole, OperationLog,
@@ -40,11 +40,11 @@ LAST = ["奥喆", "明轩", "雨欣", "子涵", "浩然", "欣怡", "宇航", "�
 MAJORS = ["软件工程", "计算机科学", "数字媒体", "自动化", "信息安全"]
 GRADES = ["2023 级", "2024 级", "2025 级"]
 
-DATES = ["2026-11-24", "2026-11-25", "2026-11-26", "2026-11-27",
-         "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04",
-         "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11", "2026-12-12"]
-SLOTS = [("09:00", "12:00", "上午", "工作日"), ("14:00", "17:00", "下午", "工作日"),
-         ("18:00", "20:00", "晚间", "夜间")]
+# 班次时段：开始, 结束, 时段标签
+SLOTS = [("09:00", "12:00", "上午"), ("14:00", "17:00", "下午"),
+         ("18:00", "20:00", "晚间")]
+# 周末岗位：班次优先排在周六、周日
+WEEKEND_POSTS = {"P02", "P08", "P12"}
 
 PARAMS = [
     ("weekly_limit", "20", "单生周工时上限（小时）"),
@@ -132,35 +132,64 @@ def init_seed(db):
                            audit_status=st))
         app_no += 1
 
-    # 排班 + 班次 + 考勤
+    # 排班 + 班次 + 考勤：覆盖过去三周、本周、下周共 5 周，周一到周日
+    today = date.today()
+    monday0 = today - timedelta(days=today.weekday())
+    week_mondays = [monday0 + timedelta(days=7 * k) for k in range(-3, 2)]
+    weekday_pool, weekend_pool = [], []
+    cur_weekday, cur_weekend = [], []
+    for mon in week_mondays:
+        for wd in range(7):
+            d = mon + timedelta(days=wd)
+            if wd >= 5:
+                weekend_pool.append(d)
+                if mon == monday0:
+                    cur_weekend.append(d)
+            else:
+                weekday_pool.append(d)
+                if mon == monday0:
+                    cur_weekday.append(d)
+
     shift_no = 1
     att_no = 1
     shift_records = []
     att_records = []
     conflict = {}
     for sid, pid in recruits:
-        for _ in range(rng.randint(4, 6)):
-            date = rng.choice(DATES)
+        weekend_post = pid in WEEKEND_POSTS
+        pool = weekend_pool if weekend_post else weekday_pool
+        cur_pool = cur_weekend if weekend_post else cur_weekday
+        for j in range(rng.randint(4, 6)):
+            day = rng.choice(cur_pool if j == 0 else pool)
             slot = rng.choice(SLOTS)
-            key = (sid, date)
+            shift_date = day.isoformat()
+            weekend_day = day.weekday() >= 5
+            if slot[2] == "晚间":
+                shift_type = "夜间"
+            elif weekend_day:
+                shift_type = "节假日"
+            else:
+                shift_type = "工作日"
+            key = (sid, shift_date)
             busy = conflict.get(key, [])
             if any(slot[0] < b[1] and slot[1] > b[0] for b in busy):
                 continue
             busy.append((slot[0], slot[1]))
             conflict[key] = busy
             shift_id = f"SH{shift_no:03d}"
+            week_monday = (day - timedelta(days=day.weekday())).isoformat()
             db.add(Schedule(schedule_id=f"SC{shift_no:03d}", post_id=pid, student_id=sid,
-                            week="2026-W50", publisher="admin1", status="已发布"))
-            db.add(Shift(shift_id=shift_id, schedule_id=f"SC{shift_no:03d}", post_id=pid, student_id=sid, date=date,
-                         start_time=slot[0], end_time=slot[1], shift_type=slot[3], status="已发布"))
+                            week=week_monday, publisher="admin1", status="已发布"))
+            db.add(Shift(shift_id=shift_id, schedule_id=f"SC{shift_no:03d}", post_id=pid, student_id=sid, date=shift_date,
+                         start_time=slot[0], end_time=slot[1], shift_type=shift_type, status="已发布"))
             abnormal = rng.choices(["正常", "缺卡", "迟到"], [0.78, 0.11, 0.11])[0]
             att_id = f"A{att_no:03d}"
             db.add(Attendance(att_id=att_id, shift_id=shift_id, student_id=sid,
-                              check_time=datetime(2026, int(date[5:7]), int(date[8:10]),
+                              check_time=datetime(day.year, day.month, day.day,
                                                   int(slot[0][:2]), rng.randint(0, 59)),
                               check_method=rng.choice(["扫码", "定位"]),
                               check_location="岗位现场", abnormal_type=abnormal))
-            shift_records.append((shift_id, sid, pid, date, slot[3]))
+            shift_records.append((shift_id, sid, pid, shift_date, shift_type))
             att_records.append((att_id, sid, shift_id, abnormal))
             shift_no += 1
             att_no += 1
@@ -183,7 +212,7 @@ def init_seed(db):
     # 请假 / 调班 / 代班申请
     lv_no = 1
     cats = ["请假", "调班", "代班"]
-    for shift_id, sid, pid, date, stype in shift_records[:12]:
+    for shift_id, sid, pid, shift_date, stype in shift_records[:12]:
         cat = cats[lv_no % 3]
         target = students[(int(sid[1:]) % 80)][0] if cat == "代班" else None
         db.add(LeaveRequest(req_id=f"LV{lv_no:03d}", student_id=sid, shift_id=shift_id,

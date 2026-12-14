@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, date, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Header
 from sqlalchemy.orm import Session
 from .db import get_db
@@ -289,6 +289,24 @@ def hire(body: dict, user: m.UserRole = Depends(require("manager", "center_admin
 
 
 # ---------- 排班与班次 ----------
+def _current_monday():
+    today = date.today()
+    return today - timedelta(days=today.weekday())
+
+
+def _prune_old_shifts(db):
+    """只保留过去三周、本周、下周；早于过去三周周一的班次连同考勤、排班记录一并删除。"""
+    cutoff = _current_monday() - timedelta(days=21)
+    old = db.query(m.Shift).filter(m.Shift.date < cutoff.isoformat()).all()
+    for s in old:
+        db.query(m.Attendance).filter_by(shift_id=s.shift_id).delete()
+        db.query(m.Schedule).filter_by(schedule_id=s.schedule_id).delete()
+        db.delete(s)
+    if old:
+        db.commit()
+    return len(old)
+
+
 def _shift_conflict(db, sid, date, start, end, exclude_id=None):
     for s in db.query(m.Shift).filter_by(student_id=sid, date=date).all():
         if exclude_id and s.shift_id == exclude_id:
@@ -300,7 +318,9 @@ def _shift_conflict(db, sid, date, start, end, exclude_id=None):
 
 @router.get("/shifts")
 def list_shifts(post_id: str = None, student_id: str = None, date: str = None,
+                start: str = None, end: str = None,
                 user: m.UserRole = Depends(require("student", "manager", "center_admin")), db: Session = Depends(get_db)):
+    _prune_old_shifts(db)
     q = db.query(m.Shift)
     if user.role == "student":
         q = q.filter_by(student_id=user.ref_no)
@@ -312,6 +332,10 @@ def list_shifts(post_id: str = None, student_id: str = None, date: str = None,
         q = q.filter_by(student_id=student_id)
     if date:
         q = q.filter_by(date=date)
+    if start:
+        q = q.filter(m.Shift.date >= start)
+    if end:
+        q = q.filter(m.Shift.date <= end)
     names = {s.student_id: s.name for s in db.query(m.Student).all()}
     pnames = {p.post_id: p.post_name for p in db.query(m.Post).all()}
     out = []
