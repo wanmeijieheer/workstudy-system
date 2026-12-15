@@ -31,7 +31,7 @@
       </div>
       <el-form :model="form" @submit.prevent="onLogin" class="form">
         <el-form-item>
-          <el-input v-model="form.login_name" placeholder="账号" prefix-icon="User" size="large" />
+          <el-input v-model="form.login_name" placeholder="学号 / 账号" prefix-icon="User" size="large" />
         </el-form-item>
         <el-form-item>
           <el-input v-model="form.password" type="password" placeholder="密码" prefix-icon="Lock"
@@ -74,7 +74,9 @@ async function onLogin() {
   loading.value = true
   try {
     const user = await api.post('/auth/login', form)
-    localStorage.setItem('user', JSON.stringify(user))
+    let me = {}
+    try { me = await api.get('/me') } catch (e) { me = {} }
+    localStorage.setItem('user', JSON.stringify({ ...user, ...me }))
     router.push('/')
   } catch (e) {
     ElMessage.error(e.message)
@@ -203,7 +205,8 @@ async function onLogin() {
 }
 
 .form { margin-top: 8px; }
-.login-btn { width: 100%; height: 42px; font-size: 15px; letter-spacing: 0.06em; }
+.login-btn { width: 100%; height: 42px; font-size: 15px; letter-spacing: 0.06em; background: linear-gradient(135deg, #2563eb 0%, #0ea5e9 100%) !important; border: none !important; color: #fff !important; }
+.login-btn:hover, .login-btn:focus { background: linear-gradient(135deg, #1d4fc0 0%, #0284c7 100%) !important; color: #fff !important; }
 
 .quick {
   margin-top: 16px;

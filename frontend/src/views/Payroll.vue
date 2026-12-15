@@ -6,14 +6,15 @@
         <div class="sub">{{ isStudent ? '本人已审核工时对应的应发薪酬' : '按月核算工时薪酬，复核锁定后由财务发放' }}</div>
       </div>
       <div class="ops">
-        <el-input v-model="keyword" placeholder="搜索学生姓名" clearable :prefix-icon="Search" style="width:180px" />
+        <el-input v-model="keyword" placeholder="搜索姓名 / 学号" clearable :prefix-icon="Search" style="width:180px" />
         <el-date-picker v-if="!isStudent" v-model="month" type="month" value-format="YYYY-MM" style="width:150px" />
         <el-button v-if="!isStudent" @click="exportCsv">导出清单</el-button>
         <el-button v-if="isAdmin" type="primary" @click="runPayroll">生成月度核算</el-button>
       </div>
     </div>
     <el-table :data="filteredSheets" stripe>
-      <el-table-column prop="student_name" label="学生" width="120" />
+      <el-table-column prop="student_no" label="学号" width="130" />
+      <el-table-column prop="student_name" label="姓名" width="110" />
       <el-table-column prop="post_name" label="岗位" width="170" />
       <el-table-column prop="month" label="月份" width="100" />
       <el-table-column prop="valid_hours" label="有效工时" width="100" />
@@ -39,8 +40,12 @@
         <div class="h">发放记录</div>
         <div class="sub">已锁定薪酬单的实际发放流水</div>
       </div>
+      <div class="ops">
+        <el-date-picker v-model="filterDate" type="date" value-format="YYYY-MM-DD" style="width:150px" :disabled="showAll" />
+        <el-checkbox v-model="showAll">全部</el-checkbox>
+      </div>
     </div>
-    <el-table :data="pays" stripe>
+    <el-table :data="filteredPays" stripe>
       <el-table-column prop="pay_id" label="编号" width="110" />
       <el-table-column prop="sheet_id" label="薪酬单" width="110" />
       <el-table-column prop="pay_method" label="发放方式" width="120" />
@@ -80,13 +85,27 @@ const sheets = ref([])
 const pays = ref([])
 const month = ref(new Date().toISOString().slice(0, 7))
 const keyword = ref('')
+const filterDate = ref(toISODate(new Date()))
+const showAll = ref(false)
 const payDialog = ref(false)
 const payForm = reactive({ sheet_id: '', pay_method: '银行代发' })
 
+function toISODate(d) {
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const dd = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${dd}`
+}
+function dayMatch(row, field) {
+  if (showAll.value) return true
+  return (row[field] || '').slice(0, 10) === filterDate.value
+}
+
 const filteredSheets = computed(() => {
   const kw = keyword.value.trim()
-  return kw ? sheets.value.filter(s => (s.student_name || '').includes(kw)) : sheets.value
+  return kw ? sheets.value.filter(s => (s.student_name || '').includes(kw) || (s.student_no || '').includes(kw)) : sheets.value
 })
+const filteredPays = computed(() => pays.value.filter(p => dayMatch(p, 'pay_date')))
 
 async function load() {
   const params = isStudent.value ? {} : { month: month.value }
@@ -114,7 +133,7 @@ async function confirmPay() {
 }
 function exportCsv() {
   const head = ['学号', '姓名', '岗位', '月份', '有效工时', '时薪', '应发金额', '状态']
-  const rows = sheets.value.map(s => [s.student_id || '', s.student_name, s.post_name, s.month, s.valid_hours, s.wage, s.amount, s.status])
+  const rows = sheets.value.map(s => [s.student_no || '', s.student_name, s.post_name, s.month, s.valid_hours, s.wage, s.amount, s.status])
   const csv = [head, ...rows].map(r => r.join(',')).join('\n')
   const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' })
   const url = URL.createObjectURL(blob)

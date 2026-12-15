@@ -3,7 +3,7 @@
     <div class="bar">
       <div>
         <div class="h">薪酬标准</div>
-        <div class="sub">BR6：时薪与时段系数按生效区间取值；财务只读查看</div>
+        <div class="sub">时薪与时段系数按生效区间取值；财务只读查看</div>
       </div>
       <el-button v-if="canEdit" type="primary" @click="openDialog()">维护标准</el-button>
     </div>

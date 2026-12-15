@@ -78,10 +78,11 @@ def init_seed(db):
     students = []
     for i in range(1, 81):
         sid = f"S{i:03d}"
+        sno = f"2024{i:06d}"
         name = FIRST[i % 20] + LAST[(i * 3) % 20]
         phone = f"138{i:08d}"[-11:]
         students.append((sid, name))
-        db.add(Student(student_id=sid, name=name, major=rng.choice(MAJORS),
+        db.add(Student(student_id=sid, student_no=sno, name=name, major=rng.choice(MAJORS),
                        grade=rng.choice(GRADES), phone=phone,
                        available_time="工作日晚间、周末", status="在岗"))
 

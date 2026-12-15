@@ -14,6 +14,7 @@ class Department(Base):
 class Student(Base):
     __tablename__ = "student"
     student_id = Column(String(20), primary_key=True)
+    student_no = Column(String(20), unique=True)
     name = Column(String(30), nullable=False)
     college = Column(String(50))
     major = Column(String(50))

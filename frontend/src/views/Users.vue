@@ -16,6 +16,7 @@
       </el-table-column>
       <el-table-column prop="ref_no" label="绑定编号" width="110" />
       <el-table-column prop="ref_name" label="绑定对象" width="140" />
+      <el-table-column prop="ref_no_extra" label="学号" width="130" />
       <el-table-column prop="status" label="状态" width="100">
         <template #default="{ row }">
           <el-tag :type="row.status === '启用' ? 'success' : 'danger'">{{ row.status }}</el-tag>

@@ -27,8 +27,9 @@
       <el-form :model="form" @submit.prevent="onRegister" class="form">
         <el-row :gutter="12">
           <el-col :span="12">
-            <el-form-item>
-              <el-input v-model="form.login_name" placeholder="账号（至少 3 位）" prefix-icon="User" />
+          <el-form-item>
+              <el-input v-model="form.login_name" placeholder="学号（10位数字）" prefix-icon="User"
+                        inputmode="numeric" maxlength="10" @input="form.login_name = form.login_name.replace(/\D/g, '')" />
             </el-form-item>
           </el-col>
           <el-col :span="12">
@@ -92,8 +93,11 @@ const form = reactive({
 })
 
 async function onRegister() {
-  if (!form.login_name || !form.name || !form.password) {
-    return ElMessage.warning('请填写账号、姓名和密码')
+  if (!/^\d{10}$/.test(form.login_name)) {
+    return ElMessage.warning('请输入10位数字学号')
+  }
+  if (!form.name || !form.password) {
+    return ElMessage.warning('请填写姓名和密码')
   }
   if (form.password.length < 6) return ElMessage.warning('密码长度至少 6 位')
   if (form.password !== form.confirm) return ElMessage.warning('两次输入的密码不一致')
@@ -212,7 +216,8 @@ async function onRegister() {
 .subtitle { color: #647c9e; font-size: 13px; margin: 0; }
 
 .form { margin-top: 8px; }
-.login-btn { width: 100%; height: 42px; font-size: 15px; letter-spacing: 0.06em; }
+.login-btn { width: 100%; height: 42px; font-size: 15px; letter-spacing: 0.06em; background: linear-gradient(135deg, #2563eb 0%, #0ea5e9 100%) !important; border: none !important; color: #fff !important; }
+.login-btn:hover, .login-btn:focus { background: linear-gradient(135deg, #1d4fc0 0%, #0284c7 100%) !important; color: #fff !important; }
 
 .register-link {
   text-align: center;

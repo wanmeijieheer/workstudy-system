@@ -21,7 +21,7 @@
           <span>{{ m.title }}</span>
         </el-menu-item>
       </el-menu>
-      <div class="aside-foot">v0.2 课程设计演示版</div>
+      <div class="aside-foot">v1.0 课程设计演示版</div>
     </el-aside>
     <el-container>
       <el-header class="header">
@@ -32,7 +32,7 @@
         </div>
         <div class="user">
           <el-tag class="role-tag" effect="dark">{{ user.role_label || roleLabel[user.role] }}</el-tag>
-          <span class="uname">{{ user.login_name }}</span>
+          <span class="uname">{{ user.name || user.login_name }}<span v-if="user.student_no" class="u-no">（{{ user.student_no }}）</span></span>
           <el-button link type="primary" @click="logout">
             <el-icon><SwitchButton /></el-icon> 退出
           </el-button>
@@ -87,7 +87,7 @@ function logout() {
 .layout { height: 100vh; }
 
 .aside {
-  background: linear-gradient(180deg, #16263d 0%, #1d4fc0 100%);
+  background: linear-gradient(180deg, var(--sidebar-top) 0%, var(--sidebar-bottom) 100%);
   display: flex;
   flex-direction: column;
   position: relative;
@@ -113,13 +113,13 @@ function logout() {
   width: 42px;
   height: 42px;
   border-radius: 13px;
-  background: linear-gradient(135deg, #60a5fa 0%, #22d3ee 100%);
-  color: #fff;
+  background: linear-gradient(135deg, var(--menu-1) 0%, var(--menu-2) 100%);
+  color: var(--on-brand);
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 22px;
-  box-shadow: 0 8px 18px rgba(34, 211, 238, 0.3);
+  box-shadow: 0 8px 18px var(--tint2);
 }
 
 .logo-title { color: #fff; font-weight: 700; font-size: 16px; letter-spacing: 0.02em; }
@@ -142,8 +142,8 @@ function logout() {
 }
 
 .side-menu :deep(.el-menu-item.is-active) {
-  background: linear-gradient(135deg, #2563eb 0%, #0ea5e9 100%);
-  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.4);
+  background: linear-gradient(135deg, var(--menu-1) 0%, var(--menu-2) 100%);
+  box-shadow: 0 6px 16px var(--tint2);
 }
 
 .side-menu :deep(.el-menu-item:hover) {
@@ -166,7 +166,7 @@ function logout() {
   background: #fff;
   border-bottom: 1px solid #e6eef8;
   height: 62px;
-  box-shadow: 0 2px 10px rgba(37, 99, 235, 0.05);
+  box-shadow: 0 2px 10px var(--tint);
 }
 
 .header-title { display: flex; align-items: center; gap: 10px; }
@@ -175,8 +175,9 @@ function logout() {
 .page { color: #16263d; font-weight: 600; font-size: 16px; }
 
 .user { display: flex; align-items: center; gap: 12px; }
-.role-tag { background: linear-gradient(135deg, #2563eb 0%, #0ea5e9 100%); border-color: transparent; }
+.role-tag { background: linear-gradient(135deg, var(--menu-1) 0%, var(--menu-2) 100%); border-color: transparent; color: var(--on-brand); }
 .uname { color: #2b4a73; font-weight: 600; }
+.u-no { color: #7d93b5; font-size: 12px; font-weight: 500; }
 
 .main {
   background: transparent;

@@ -26,10 +26,15 @@
           <div class="h">申请与录用</div>
           <div class="sub">审核学生申请，通过后办理录用上岗</div>
         </div>
-        <el-input v-model="keyword" placeholder="搜索学生姓名" clearable :prefix-icon="Search" style="width:180px" />
+        <div class="search-bar">
+          <el-date-picker v-model="filterDate" type="date" value-format="YYYY-MM-DD" style="width:150px" :disabled="showAll" />
+          <el-checkbox v-model="showAll">全部</el-checkbox>
+          <el-input v-model="keyword" placeholder="搜索姓名 / 学号" clearable :prefix-icon="Search" style="width:180px" />
+        </div>
       </div>
       <el-table :data="filteredRows" stripe>
-        <el-table-column prop="student_name" label="学生" width="120" />
+        <el-table-column prop="student_no" label="学号" width="130" />
+        <el-table-column prop="student_name" label="姓名" width="110" />
         <el-table-column prop="post_name" label="申请岗位" width="180" />
         <el-table-column prop="preference_order" label="志愿" width="80" />
         <el-table-column prop="apply_time" label="申请时间" width="170" />
@@ -61,12 +66,25 @@ const isStudent = computed(() => user.role === 'student')
 const rows = ref([])
 const posts = ref([])
 const keyword = ref('')
+const filterDate = ref(toISODate(new Date()))
+const showAll = ref(false)
 const apply = reactive({ post_id: '', preference_order: 1 })
+
+function toISODate(d) {
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const dd = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${dd}`
+}
+function dayMatch(row, field) {
+  if (showAll.value) return true
+  return (row[field] || '').slice(0, 10) === filterDate.value
+}
 
 const filteredRows = computed(() => {
   const kw = keyword.value.trim()
-  if (!kw) return rows.value
-  return rows.value.filter(r => (r.student_name || '').includes(kw))
+  return rows.value.filter(r => dayMatch(r, 'apply_time') &&
+    (!kw || (r.student_name || '').includes(kw) || (r.student_no || '').includes(kw)))
 })
 
 function statusType(s) {
@@ -98,6 +116,7 @@ onMounted(load)
 <style scoped>
 .apply-card { margin-bottom: 16px; }
 .bar { margin-bottom: 14px; }
+.search-bar { display: flex; gap: 10px; align-items: center; }
 .h { font-weight: 600; color: #2b4a73; font-size: 16px; }
 .sub { color: #90a4bf; font-size: 12px; margin-top: 4px; }
 </style>

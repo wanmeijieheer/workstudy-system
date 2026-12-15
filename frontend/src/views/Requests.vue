@@ -1,7 +1,9 @@
 <template>
   <div class="req-page">
     <div class="search-bar">
-      <el-input v-model="keyword" placeholder="搜索学生姓名" clearable :prefix-icon="Search" style="width:200px" />
+      <el-date-picker v-model="filterDate" type="date" value-format="YYYY-MM-DD" style="width:150px" :disabled="showAll" />
+      <el-checkbox v-model="showAll">全部</el-checkbox>
+      <el-input v-model="keyword" placeholder="搜索姓名 / 学号" clearable :prefix-icon="Search" style="width:200px" />
     </div>
     <el-tabs v-model="tab" class="req-tabs">
     <el-tab-pane label="补卡申请" name="makeup">
@@ -9,7 +11,7 @@
         <div class="bar">
           <div>
             <div class="h">提交补卡</div>
-            <div class="sub">BR4：缺卡须在 3 日内申请，经负责人确认后计为正常</div>
+            <div class="sub">缺卡须在 3 日内申请，经负责人确认后计为正常</div>
           </div>
         </div>
         <el-form inline>
@@ -28,7 +30,8 @@
 
       <el-card shadow="never" class="block">
         <el-table :data="filteredMakeup" stripe>
-          <el-table-column prop="student_name" label="学生" width="120" />
+          <el-table-column prop="student_no" label="学号" width="130" />
+          <el-table-column prop="student_name" label="姓名" width="110" />
           <el-table-column prop="att_id" label="考勤记录" width="120" />
           <el-table-column prop="reason" label="原因" min-width="180" />
           <el-table-column prop="apply_time" label="申请时间" width="170" />
@@ -52,7 +55,7 @@
         <div class="bar">
           <div>
             <div class="h">提交申请</div>
-            <div class="sub">BR3 调班须提前 24 小时；BR5 请假不计工时，代班计入代班人</div>
+            <div class="sub">调班须提前 24 小时；请假不计工时，代班计入代班人</div>
           </div>
         </div>
         <el-form inline>
@@ -71,7 +74,7 @@
           </el-form-item>
           <el-form-item v-if="lv.category === '代班'" label="代班人">
             <el-select v-model="lv.target_student_id" style="width:160px">
-              <el-option v-for="t in candidates" :key="t.student_id" :label="t.student_name" :value="t.student_id" />
+              <el-option v-for="t in candidates" :key="t.student_id" :label="`${t.student_name}（${t.student_no}）`" :value="t.student_id" />
             </el-select>
           </el-form-item>
           <el-form-item label="原因">
@@ -83,14 +86,17 @@
 
       <el-card shadow="never" class="block">
         <el-table :data="filteredLeave" stripe>
-          <el-table-column prop="student_name" label="学生" width="120" />
+          <el-table-column prop="student_no" label="学号" width="130" />
+          <el-table-column prop="student_name" label="姓名" width="110" />
           <el-table-column prop="shift_id" label="班次" width="110" />
           <el-table-column prop="category" label="类型" width="90">
             <template #default="{ row }">
               <el-tag :type="row.category === '代班' ? 'primary' : row.category === '请假' ? 'danger' : 'warning'">{{ row.category }}</el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="target_name" label="代班人" width="120" />
+          <el-table-column label="代班人" width="170">
+            <template #default="{ row }">{{ row.target_name }}<span v-if="row.target_no" class="t-no">（{{ row.target_no }}）</span></template>
+          </el-table-column>
           <el-table-column prop="reason" label="原因" min-width="160" />
           <el-table-column prop="apply_time" label="申请时间" width="170" />
           <el-table-column prop="status" label="状态" width="100">
@@ -121,6 +127,19 @@ const user = JSON.parse(localStorage.getItem('user') || 'null')
 const isStudent = computed(() => user.role === 'student')
 const tab = ref('makeup')
 const keyword = ref('')
+const filterDate = ref(toISODate(new Date()))
+const showAll = ref(false)
+
+function toISODate(d) {
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const dd = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${dd}`
+}
+function dayMatch(row, field) {
+  if (showAll.value) return true
+  return (row[field] || '').slice(0, 10) === filterDate.value
+}
 
 const makeupRows = ref([])
 const leaveRows = ref([])
@@ -130,11 +149,13 @@ const candidates = ref([])
 
 const filteredMakeup = computed(() => {
   const kw = keyword.value.trim()
-  return kw ? makeupRows.value.filter(r => (r.student_name || '').includes(kw)) : makeupRows.value
+  return makeupRows.value.filter(r => dayMatch(r, 'apply_time') &&
+    (!kw || (r.student_name || '').includes(kw) || (r.student_no || '').includes(kw)))
 })
 const filteredLeave = computed(() => {
   const kw = keyword.value.trim()
-  return kw ? leaveRows.value.filter(r => (r.student_name || '').includes(kw)) : leaveRows.value
+  return leaveRows.value.filter(r => dayMatch(r, 'apply_time') &&
+    (!kw || (r.student_name || '').includes(kw) || (r.student_no || '').includes(kw)))
 })
 
 const mk = reactive({ att_id: '', reason: '' })
@@ -184,4 +205,5 @@ onMounted(load)
 .search-bar { margin-bottom: 12px; }
 .h { font-weight: 600; color: #2b4a73; font-size: 16px; }
 .sub { color: #90a4bf; font-size: 12px; margin-top: 4px; }
+.t-no { color: #7d93b5; font-size: 11px; }
 </style>

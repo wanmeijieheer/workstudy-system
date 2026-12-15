@@ -38,12 +38,15 @@
           <div class="sub">打卡方式、地点与异常类型</div>
         </div>
         <div class="ops">
-          <el-input v-model="keyword" placeholder="搜索学生姓名" clearable :prefix-icon="Search" style="width:180px" />
+          <el-date-picker v-model="filterDate" type="date" value-format="YYYY-MM-DD" style="width:150px" :disabled="showAll" />
+          <el-checkbox v-model="showAll">全部</el-checkbox>
+          <el-input v-model="keyword" placeholder="搜索姓名 / 学号" clearable :prefix-icon="Search" style="width:180px" />
           <el-button v-if="!isStudent" type="primary" size="small" @click="aggregate">汇总当月工时</el-button>
         </div>
       </div>
       <el-table :data="filteredAtt" stripe>
-        <el-table-column prop="student_name" label="学生" width="120" />
+        <el-table-column prop="student_no" label="学号" width="130" />
+        <el-table-column prop="student_name" label="姓名" width="110" />
         <el-table-column prop="shift_id" label="班次" width="100" />
         <el-table-column prop="check_time" label="打卡时间" width="170" />
         <el-table-column prop="check_method" label="方式" width="90" />
@@ -70,7 +73,8 @@
         </div>
       </div>
       <el-table :data="filteredHours" stripe>
-        <el-table-column prop="student_name" label="学生" width="120" />
+        <el-table-column prop="student_no" label="学号" width="130" />
+        <el-table-column prop="student_name" label="姓名" width="110" />
         <el-table-column prop="post_name" label="岗位" width="170" />
         <el-table-column prop="month" label="月份" width="100" />
         <el-table-column prop="valid_hours" label="有效工时" width="100" />
@@ -106,14 +110,28 @@ const posts = ref([])
 const methodMap = reactive({})
 const keyword = ref('')
 const month = new Date().toISOString().slice(0, 7)
+const filterDate = ref(toISODate(new Date()))
+const showAll = ref(false)
+
+function toISODate(d) {
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const dd = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${dd}`
+}
+function dayMatch(row, field) {
+  if (showAll.value) return true
+  return (row[field] || '').slice(0, 10) === filterDate.value
+}
 
 const filteredAtt = computed(() => {
   const kw = keyword.value.trim()
-  return kw ? attRows.value.filter(a => (a.student_name || '').includes(kw)) : attRows.value
+  return attRows.value.filter(a => dayMatch(a, 'check_time') &&
+    (!kw || (a.student_name || '').includes(kw) || (a.student_no || '').includes(kw)))
 })
 const filteredHours = computed(() => {
   const kw = keyword.value.trim()
-  return kw ? hourRows.value.filter(h => (h.student_name || '').includes(kw)) : hourRows.value
+  return kw ? hourRows.value.filter(h => (h.student_name || '').includes(kw) || (h.student_no || '').includes(kw)) : hourRows.value
 })
 
 const attendedIds = computed(() => new Set(attRows.value.map(a => a.shift_id)))

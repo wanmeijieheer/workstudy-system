@@ -1,4 +1,5 @@
 from datetime import datetime, date, timedelta
+import re
 from fastapi import APIRouter, Depends, HTTPException, Header
 from sqlalchemy.orm import Session
 from .db import get_db
@@ -24,6 +25,18 @@ def ser(obj):
         if isinstance(d.get(k), datetime):
             d[k] = d[k].strftime("%Y-%m-%d %H:%M")
     return d
+
+
+def _student_map(db):
+    return {s.student_id: {"name": s.name, "no": s.student_no or ""} for s in db.query(m.Student).all()}
+
+
+def _attendance_map(db):
+    return {a.shift_id: ser(a) for a in db.query(m.Attendance).all()}
+
+
+def _att_status(att):
+    return "已完成" if att and att.get("abnormal_type") == "正常" else "未完成"
 
 
 def _next_id(db, model, prefix, pad=3):
@@ -106,18 +119,20 @@ def register(body: dict, db: Session = Depends(get_db)):
     grade = (body.get("grade") or "").strip()
     phone = (body.get("phone") or "").strip()
 
-    if not login_name or not password or not name:
-        raise HTTPException(400, "账号、姓名、密码不能为空")
-    if len(login_name) < 3:
-        raise HTTPException(400, "账号长度至少 3 位")
+    if not re.fullmatch(r"\d{10}", login_name):
+        raise HTTPException(400, "请输入10位数字学号")
+    if not password or not name:
+        raise HTTPException(400, "姓名、密码不能为空")
     if len(password) < 6:
         raise HTTPException(400, "密码长度至少 6 位")
-    if db.query(m.UserRole).filter_by(login_name=login_name).first():
-        raise HTTPException(400, "该账号已被注册，请直接登录")
+    dup = db.query(m.UserRole).filter_by(login_name=login_name).first() \
+        or db.query(m.Student).filter_by(student_no=login_name).first()
+    if dup:
+        raise HTTPException(400, "该学号已注册账号")
 
     sid = _next_id(db, m.Student, "S", 3)
     uid = _next_id(db, m.UserRole, "U", 3)
-    db.add(m.Student(student_id=sid, name=name, college=college, major=major,
+    db.add(m.Student(student_id=sid, student_no=login_name, name=name, college=college, major=major,
                      grade=grade, phone=phone, available_time="待填写", status="待入职"))
     db.add(m.UserRole(user_id=uid, login_name=login_name, password=password,
                       role="student", ref_no=sid, status="启用"))
@@ -133,6 +148,7 @@ def me(user: m.UserRole = Depends(auth_user), db: Session = Depends(get_db)):
         s = db.query(m.Student).get(user.ref_no)
         if s:
             out["name"] = s.name
+            out["student_no"] = s.student_no
             out["college"] = s.college
             out["major"] = s.major
             out["grade"] = s.grade
@@ -227,10 +243,12 @@ def update_post(post_id: str, body: dict, user: m.UserRole = Depends(require("ma
 
 # ---------- 申请与录用 ----------
 def _app_names(db, rows):
-    names = {s.student_id: s.name for s in db.query(m.Student).all()}
+    smap = _student_map(db)
     pnames = {p.post_id: p.post_name for p in db.query(m.Post).all()}
     for a in rows:
-        a["student_name"] = names.get(a["student_id"], "")
+        st = smap.get(a["student_id"], {"name": "", "no": ""})
+        a["student_name"] = st["name"]
+        a["student_no"] = st["no"]
         a["post_name"] = pnames.get(a["post_id"], "")
     return rows
 
@@ -290,10 +308,12 @@ def list_recruits(student_id: str = None, user: m.UserRole = Depends(require("st
     if student_id:
         q = q.filter_by(student_id=student_id)
     out = [ser(r) for r in q.all()]
-    names = {s.student_id: s.name for s in db.query(m.Student).all()}
+    smap = _student_map(db)
     pnames = {p.post_id: p.post_name for p in db.query(m.Post).all()}
     for r in out:
-        r["student_name"] = names.get(r["student_id"], "")
+        st = smap.get(r["student_id"], {"name": "", "no": ""})
+        r["student_name"] = st["name"]
+        r["student_no"] = st["no"]
         r["post_name"] = pnames.get(r["post_id"], "")
     return out
 
@@ -365,13 +385,19 @@ def list_shifts(post_id: str = None, student_id: str = None, date: str = None,
         q = q.filter(m.Shift.date >= start)
     if end:
         q = q.filter(m.Shift.date <= end)
-    names = {s.student_id: s.name for s in db.query(m.Student).all()}
+    smap = _student_map(db)
     pnames = {p.post_id: p.post_name for p in db.query(m.Post).all()}
+    amap = _attendance_map(db)
     out = []
     for s in q.all():
         d = ser(s)
-        d["student_name"] = names.get(s.student_id, "")
+        st = smap.get(s.student_id, {"name": "", "no": ""})
+        d["student_name"] = st["name"]
+        d["student_no"] = st["no"]
         d["post_name"] = pnames.get(s.post_id, "")
+        att = amap.get(s.shift_id)
+        d["attendance"] = att
+        d["att_status"] = _att_status(att)
         out.append(d)
     return out
 
@@ -432,19 +458,21 @@ def update_shift(shift_id: str, body: dict, user: m.UserRole = Depends(require("
     shift = db.query(m.Shift).get(shift_id)
     if not shift:
         raise HTTPException(404, "班次不存在")
-    sid, pid, date = body["student_id"], body["post_id"], body["date"]
+    if shift.date < date.today().isoformat():
+        raise HTTPException(400, "已过期的班次不能再编辑")
+    sid, pid, new_date = body["student_id"], body["post_id"], body["date"]
     if _minutes(body["end_time"]) <= _minutes(body["start_time"]):
         raise HTTPException(400, "结束时间必须晚于开始时间")
     if user.role == "manager":
         post = db.query(m.Post).get(pid)
         if not post or post.dept_id != user.ref_no:
             raise HTTPException(403, "只能为本部门排班")
-    if _shift_conflict(db, sid, date, body["start_time"], body["end_time"], exclude_id=shift_id):
+    if _shift_conflict(db, sid, new_date, body["start_time"], body["end_time"], exclude_id=shift_id):
         raise HTTPException(409, "BR1：该学生此时段已有排班，存在冲突")
 
     shift.post_id = pid
     shift.student_id = sid
-    shift.date = date
+    shift.date = new_date
     shift.start_time = body["start_time"]
     shift.end_time = body["end_time"]
     shift.shift_type = body.get("shift_type", "工作日")
@@ -453,7 +481,7 @@ def update_shift(shift_id: str, body: dict, user: m.UserRole = Depends(require("
         sch.post_id = pid
         sch.student_id = sid
         sch.week = body.get("week", sch.week)
-    _log(db, user, "编辑排班", shift_id, detail=f"{date} {body['start_time']}-{body['end_time']}")
+    _log(db, user, "编辑排班", shift_id, detail=f"{new_date} {body['start_time']}-{body['end_time']}")
     db.commit()
     return ser(shift)
 
@@ -463,6 +491,8 @@ def delete_shift(shift_id: str, user: m.UserRole = Depends(require("manager", "c
     shift = db.query(m.Shift).get(shift_id)
     if not shift:
         raise HTTPException(404, "班次不存在")
+    if shift.date < date.today().isoformat():
+        raise HTTPException(400, "已过期的班次不能再删除")
     if user.role == "manager":
         post = db.query(m.Post).get(shift.post_id)
         if not post or post.dept_id != user.ref_no:
@@ -494,9 +524,11 @@ def list_attendance(student_id: str = None, abnormal: str = None,
     if abnormal:
         q = q.filter_by(abnormal_type=abnormal)
     out = [ser(a) for a in q.all()]
-    names = {s.student_id: s.name for s in db.query(m.Student).all()}
+    smap = _student_map(db)
     for a in out:
-        a["student_name"] = names.get(a["student_id"], "")
+        st = smap.get(a["student_id"], {"name": "", "no": ""})
+        a["student_name"] = st["name"]
+        a["student_no"] = st["no"]
     return out
 
 
@@ -573,10 +605,12 @@ def list_workhours(month: str = None, student_id: str = None,
     if student_id:
         q = q.filter_by(student_id=student_id)
     out = [ser(w) for w in q.all()]
-    names = {s.student_id: s.name for s in db.query(m.Student).all()}
+    smap = _student_map(db)
     pnames = {p.post_id: p.post_name for p in db.query(m.Post).all()}
     for w in out:
-        w["student_name"] = names.get(w["student_id"], "")
+        st = smap.get(w["student_id"], {"name": "", "no": ""})
+        w["student_name"] = st["name"]
+        w["student_no"] = st["no"]
         w["post_name"] = pnames.get(w["post_id"], "")
     return out
 
@@ -638,10 +672,12 @@ def list_payroll(month: str = None, user: m.UserRole = Depends(require("center_a
     if month:
         q = q.filter_by(month=month)
     out = [ser(s) for s in q.all()]
-    names = {s.student_id: s.name for s in db.query(m.Student).all()}
+    smap = _student_map(db)
     pnames = {p.post_id: p.post_name for p in db.query(m.Post).all()}
     for s in out:
-        s["student_name"] = names.get(s["student_id"], "")
+        st = smap.get(s["student_id"], {"name": "", "no": ""})
+        s["student_name"] = st["name"]
+        s["student_no"] = st["no"]
         s["post_name"] = pnames.get(s["post_id"], "")
     return out
 
@@ -718,9 +754,11 @@ def list_makeup(user: m.UserRole = Depends(require("student", "manager", "center
         atts = [a.att_id for a in db.query(m.Attendance).all() if smap.get(a.shift_id) in post_ids]
         q = q.filter(m.MakeUpRequest.att_id.in_(atts))
     out = [ser(x) for x in q.all()]
-    names = {s.student_id: s.name for s in db.query(m.Student).all()}
+    smap = _student_map(db)
     for x in out:
-        x["student_name"] = names.get(x["student_id"], "")
+        st = smap.get(x["student_id"], {"name": "", "no": ""})
+        x["student_name"] = st["name"]
+        x["student_no"] = st["no"]
     return out
 
 
@@ -772,10 +810,14 @@ def list_leave(user: m.UserRole = Depends(require("student", "manager", "center_
         shifts = [s.shift_id for s in db.query(m.Shift).all() if smap.get(s.shift_id) in post_ids]
         q = q.filter(m.LeaveRequest.shift_id.in_(shifts))
     out = [ser(x) for x in q.all()]
-    names = {s.student_id: s.name for s in db.query(m.Student).all()}
+    smap = _student_map(db)
     for x in out:
-        x["student_name"] = names.get(x["student_id"], "")
-        x["target_name"] = names.get(x.get("target_student_id", ""), "")
+        st = smap.get(x["student_id"], {"name": "", "no": ""})
+        x["student_name"] = st["name"]
+        x["student_no"] = st["no"]
+        tgt = smap.get(x.get("target_student_id", ""), {"name": "", "no": ""})
+        x["target_name"] = tgt["name"]
+        x["target_no"] = tgt["no"]
     return out
 
 
@@ -835,10 +877,12 @@ def update_params(body: dict, user: m.UserRole = Depends(require("center_admin",
 @router.get("/users")
 def list_users(user: m.UserRole = Depends(require("sysadmin")), db: Session = Depends(get_db)):
     out = [ser(u) for u in db.query(m.UserRole).all()]
-    names = {s.student_id: s.name for s in db.query(m.Student).all()}
+    smap = _student_map(db)
     depts = {d.dept_id: d.dept_name for d in db.query(m.Department).all()}
     for u in out:
-        u["ref_name"] = names.get(u["ref_no"], depts.get(u["ref_no"], ""))
+        st = smap.get(u["ref_no"], {"name": "", "no": ""})
+        u["ref_name"] = st["name"] or depts.get(u["ref_no"], "")
+        u["ref_no_extra"] = st["no"]
     return out
 
 
@@ -891,11 +935,6 @@ def dashboard(user: m.UserRole = Depends(auth_user), db: Session = Depends(get_d
             "pending_workhour": pending_hour, "unpaid_sheets": len(unpaid),
             "unpaid_amount": unpaid_amount}
 
-    # 岗位在岗率：在岗人数 / 已发布岗位需求总人数
-    approved = db.query(m.Post).filter_by(status="已发布").all()
-    capacity = sum(p.headcount or 1 for p in approved) or 1
-    data["onboard_rate"] = round(onboard / capacity * 100, 1)
-
     # BR8：连续两个月工时为零的在岗学生
     zero_students = []
     if user.role in ("center_admin", "manager", "sysadmin"):
@@ -909,6 +948,7 @@ def dashboard(user: m.UserRole = Depends(auth_user), db: Session = Depends(get_d
                 s = db.query(m.Student).get(r.student_id)
                 zero_students.append({"student_id": r.student_id,
                                       "student_name": s.name if s else "",
+                                      "student_no": s.student_no if s else "",
                                       "post_id": r.post_id})
     data["zero_hour_students"] = zero_students
 

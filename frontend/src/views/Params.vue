@@ -3,7 +3,7 @@
     <div class="bar">
       <div>
         <div class="h">业务参数配置</div>
-        <div class="sub">BR2、BR9：工时上限与薪酬封顶等规则参数，调整后即时生效</div>
+        <div class="sub">工时上限与薪酬封顶等规则参数，调整后即时生效</div>
       </div>
       <el-button type="primary" @click="save">保存全部</el-button>
     </div>
