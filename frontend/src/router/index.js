@@ -10,6 +10,7 @@ const HOME = {
 
 const routes = [
   { path: '/login', component: () => import('../views/Login.vue') },
+  { path: '/register', component: () => import('../views/Register.vue') },
   {
     path: '/',
     component: () => import('../views/Layout.vue'),
@@ -35,8 +36,9 @@ const router = createRouter({ history: createWebHistory(), routes })
 
 router.beforeEach(to => {
   const user = JSON.parse(localStorage.getItem('user') || 'null')
-  if (to.path !== '/login' && !user) return '/login'
-  if (to.path === '/login' && user) return HOME[user.role] || '/dashboard'
+  const publicPages = ['/login', '/register']
+  if (!publicPages.includes(to.path) && !user) return '/login'
+  if (publicPages.includes(to.path) && user) return HOME[user.role] || '/dashboard'
   if (to.meta?.roles && user && !to.meta.roles.includes(user.role)) {
     return HOME[user.role] || '/dashboard'
   }

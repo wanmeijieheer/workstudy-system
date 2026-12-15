@@ -46,6 +46,9 @@
         <el-tag v-for="a in accounts" :key="a" class="quick-tag" effect="plain" @click="fill(a)">{{ a }}</el-tag>
       </div>
       <p class="tip">初始密码均为 123456</p>
+      <div class="register-link">
+        还没有账号？<el-link type="primary" :underline="false" @click="router.push('/register')">立即注册</el-link>
+      </div>
     </el-card>
   </div>
 </template>
@@ -214,6 +217,14 @@ async function onLogin() {
 .quick-tag { cursor: pointer; color: #2563eb; border-color: #c2d8fb; }
 
 .tip { text-align: center; color: #9db2cf; font-size: 12px; margin: 14px 0 0; }
+
+.register-link {
+  text-align: center;
+  margin-top: 12px;
+  color: #647c9e;
+  font-size: 13px;
+}
+.register-link .el-link { font-size: 13px; font-weight: 500; }
 
 @keyframes floaty {
   0%, 100% { transform: translateY(0) rotate(0deg); }

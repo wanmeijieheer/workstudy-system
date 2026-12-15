@@ -96,6 +96,35 @@ def login(body: dict, db: Session = Depends(get_db)):
             "role": user.role, "ref_no": user.ref_no, "role_label": ROLE_LABEL[user.role]}
 
 
+@router.post("/auth/register")
+def register(body: dict, db: Session = Depends(get_db)):
+    login_name = (body.get("login_name") or "").strip()
+    password = body.get("password") or ""
+    name = (body.get("name") or "").strip()
+    college = (body.get("college") or "").strip()
+    major = (body.get("major") or "").strip()
+    grade = (body.get("grade") or "").strip()
+    phone = (body.get("phone") or "").strip()
+
+    if not login_name or not password or not name:
+        raise HTTPException(400, "账号、姓名、密码不能为空")
+    if len(login_name) < 3:
+        raise HTTPException(400, "账号长度至少 3 位")
+    if len(password) < 6:
+        raise HTTPException(400, "密码长度至少 6 位")
+    if db.query(m.UserRole).filter_by(login_name=login_name).first():
+        raise HTTPException(400, "该账号已被注册，请直接登录")
+
+    sid = _next_id(db, m.Student, "S", 3)
+    uid = _next_id(db, m.UserRole, "U", 3)
+    db.add(m.Student(student_id=sid, name=name, college=college, major=major,
+                     grade=grade, phone=phone, available_time="待填写", status="待入职"))
+    db.add(m.UserRole(user_id=uid, login_name=login_name, password=password,
+                      role="student", ref_no=sid, status="启用"))
+    db.commit()
+    return {"message": "注册成功，请使用新账号登录", "login_name": login_name}
+
+
 @router.get("/me")
 def me(user: m.UserRole = Depends(auth_user), db: Session = Depends(get_db)):
     out = {"user_id": user.user_id, "login_name": user.login_name, "role": user.role,
